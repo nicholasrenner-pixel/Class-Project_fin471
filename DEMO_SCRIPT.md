@@ -13,8 +13,8 @@ Roles (suggestion): **A** drives the app, **B** narrates the customer/business s
 
 - "RTP and FedNow settle in seconds and payments are final. That moves fraud risk to *before* the click."
 - "Our question, from the RegTech lecture: can AI reduce financial crime without blocking legitimate customers?"
-- Point at the three tiers: SEND, CONFIRM, HOLD. Point at the headline tiles: **76% of fraud caught vs 19% for
-  the rules-only status quo**, and about **$341k vs $216k net benefit over 30 days** (synthetic bank, assumption-driven).
+- Point at the three tiers: SEND, CONFIRM, HOLD. Point at the headline tiles: **77% of fraud caught vs 19% for
+  the rules-only status quo**, and about **$343k vs $216k net benefit over 30 days** (synthetic bank, assumption-driven).
 
 ## 1. Send a payment (2.5 min) - A drives, B narrates
 
@@ -24,9 +24,13 @@ Keep the default customer. Click each preset, then **Score and send**.
 2. **Account takeover** -> HOLD (~95), hard override fired. Read 2 reasons aloud (new device + password reset +
    new recipient; sent 35 seconds after login at 3am).
    *Key line:* "A warning screen would not help here. The attacker is the one who sees it, so we hold."
-3. **Romance / investment scam** -> **CONFIRM** (~55). Show the warning screen: calm, one specific question,
+3. **Romance / investment scam** -> **CONFIRM** (~61). Show the warning screen: calm, one specific question,
    not accusatory. Click **Cancel payment**. "The real customer is sending from their own phone, so only they can
    stop it. That's why CONFIRM exists."
+   *Memo model moment:* change the memo from "help" to "crypto platform fees" and press **Score and send** again.
+   The memo model reads it as ~94% scam-like and the payment jumps to **HOLD** (~81). "A keyword list only matches
+   exact words; our memo model learned what scam wording looks like, so it also catches 'scammer', 'giftcards',
+   'bitcoins'."
 4. **Look-alike: first rent to a new landlord** -> SEND (~27). "New recipient, big amount, name mismatch, and still
    legitimate. Benign look-alikes are in our data on purpose so precision means something."
 5. (Optional) **Impersonation ('IRS')** -> HOLD: name typed "IRS Payment Center" vs a person's registered name.
@@ -47,28 +51,28 @@ Open the expander **Evidence packet**: "This is the ONLY data the AI assistant i
 
 - Use the first suggested recipient. "Each victim sent a normal-sized payment. The rules saw nothing (0% of mule-ring
   payments flagged). The network shows five-plus brand-new senders and ~90% forwarded within hours to a hub."
-- Bottom table: **without graph features, mule-ring recall drops from 89% to 70%.**
+- Bottom table: **without graph features, mule-ring recall drops from 92% to 82%.**
 
 ## 4. Model validation (1.5 min) - C
 
 - "We report PR-AUC, not accuracy: a model that flags nothing is ~98% accurate."
-- PR-AUC bars: gradient boosting 0.84, blend 0.76, rules 0.20.
-- Heatmap: rules miss romance and mule rings; the **marketplace scam we never trained on is mostly missed (10%)**.
+- PR-AUC bars: gradient boosting 0.85, blend 0.78, rules 0.20.
+- Heatmap: rules miss romance and mule rings; the **marketplace scam we never trained on is mostly missed (4%)**.
   "That's our biggest limitation, and why monitoring and retraining matter." Interesting fact for Q&A: logistic
-  regression catches 62% of it, because the simpler model generalizes better.
+  regression catches 70% of it, because the simpler model generalizes better.
 - Look-alikes chart: car purchases and first rent get the most friction. That is the price of catching scams.
 
 ## 5. Cost & thresholds (45 s) - B
 
 - Drag the HOLD cutoff from 75 down to 60 and back. "Net benefit is nearly flat from ~25 to ~75; the cost-optimal
-  single cutoff is 63. What really moves the answer is the assumptions: review cost, warning effectiveness."
+  single cutoff is 46. What really moves the answer is the assumptions: review cost, warning effectiveness."
 - Point at "who bears the loss": account takeover is unauthorized (Reg E: generally the bank's loss); APP scams are
   authorized (generally the customer's loss today).
 
 ## 6. Governance & limits + Audit log (45 s) - C
 
-- Governance page: NIST AI RMF table, fairness by age band (friction 0.91-1.08x the overall rate; **but fraud recall
-  is lowest for 65+ at 64%**, a protection gap), OFAC screening is a separate process.
+- Governance page: NIST AI RMF table, fairness by age band (friction 0.69-1.15x the overall rate; **but fraud recall
+  is lowest for 65+ at 66%**, a protection gap), OFAC screening is a separate process.
 - Audit Log: click **Verify integrity** (OK), then **Tamper demo**: one edited score breaks the chain at that record.
 
 ## Close (15 s) - B

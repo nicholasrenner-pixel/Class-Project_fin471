@@ -35,7 +35,8 @@ with ui.card("toolbar"):
     who, what = st.columns([1, 4], vertical_alignment="bottom")
     cid = who.selectbox("Customer", personal.customer_id.head(60), index=3)
     picked = what.pills("Demo scenario (fills the form; every field stays editable)", PRESETS,
-                        default=PRESETS[0], format_func=SHORT.get, key="scenario")
+                        default=PRESETS[0], format_func=SHORT.get, key="scenario",
+                        wrap=True)  # in a column pills stay on one scrolling row; wrap so all six are visible
 choice = picked or st.session_state.get("_preset_for", (PRESETS[0], None))[0]  # pills can be cleared
 
 hist = eng.payments[eng.payments.customer_id == cid]
@@ -76,10 +77,12 @@ def preset(name: str) -> dict:
                     payee_account_age_days=30, amount=round(0.8 * balance, 2), memo="IRS verification",
                     hour=11, login_to_send_seconds=60)
     elif name == "Romance / investment scam":
-        # early payment of an investment scam: name matches, own device, normal hour -> medium risk, warn the customer
+        # early, small payment of a romance/investment scam: name matches, own device, normal hour -> medium risk,
+        # warn the customer. A vague memo on purpose: "crypto platform fees" reads so scam-like to the memo model
+        # that it goes straight to HOLD (try it: type it into the memo).
         base.update(payee_name_entered="Northern Plains Asset Partners",
                     payee_registered_name="Northern Plains Asset Partners LLC", payee_account_age_days=40,
-                    amount=round(3 * typical, 2), memo="crypto platform fees", hour=19)
+                    amount=round(2 * typical, 2), memo="help", hour=19)
     elif name == "Mule ring victim":
         pid, pname = _mule_payee()
         base.update(payee_id=pid, payee_name_entered=pname, amount=round(2 * typical, 2), memo="job deposit return",
@@ -195,6 +198,10 @@ with result_col:
             grid.metric("Rules", f"{ds.get('rules', 0):.0f}", border=True)
             grid.metric("Anomaly", f"{ds.get('anomaly', 0):.0f}", border=True, help="Isolation Forest percentile")
             grid.metric("Supervised", f"{ds.get('supervised', 0):.0f}", border=True)
+            memo_p = res["features"].get("memo_scam_score")  # absent on the fail-safe error path
+            if memo_p is not None and str(res["payment"].get("memo") or "").strip():
+                st.caption(f":material/chat: Memo model: the memo reads **{memo_p:.0%} scam-like** "
+                           "(a learned text score the supervised model uses as one input).")
 
 if res and res["ok"]:
     why, saw, packet = st.tabs([":material/lightbulb: Why this score", ":material/table_chart: What the model saw",

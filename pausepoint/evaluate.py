@@ -11,7 +11,7 @@ Sections (match results_summary.md):
  3 recall by scenario       8 drift: unseen scam + feature PSI
  4 false positives by       9 fairness: friction by age band / segment
    benign look-alike       10 seed robustness (optional, --seeds)
- 5 ablation (graph, name match)
+ 5 ablation (graph, name match, memo model)
 """
 from __future__ import annotations
 
@@ -129,7 +129,8 @@ def ablation(X: pd.DataFrame, bundle: dict, S: pd.DataFrame) -> list[dict]:
     """Section 5: retrain the chosen supervised model + isolation forest WITHOUT some features."""
     tr, te = models.train_mask(X), models.test_mask(X)
     variants = {"Full model": [], "Without graph features": features.GRAPH_FEATURES,
-                "Without name-match (CoP)": ["payee_name_match_score"]}
+                "Without name-match (CoP)": ["payee_name_match_score"],
+                "Without memo model": ["memo_scam_score"]}
     rows = []
     for name, drop in variants.items():
         if not drop:
@@ -412,7 +413,7 @@ def summary_markdown(res: dict) -> str:
         f"({fp[0]['any_friction_rate']:.0%} of those payments). Ordinary payments get friction "
         f"{res['false_positives_by_lookalike'][-1]['any_friction_rate']:.2%} of the time.",
         "",
-        "## 5. Ablation: what do graph features and name-match add?",
+        "## 5. Ablation: what do graph features, name-match and the memo model add?",
         "",
         _md_table(res["ablation"]),
         "",
@@ -423,7 +424,10 @@ def summary_markdown(res: dict) -> str:
         f"{ab['Full model']['impersonation_scam_recall']:.0%} to {ab['Without name-match (CoP)']['impersonation_scam_recall']:.0%} "
         f"and blend PR-AUC to {ab['Without name-match (CoP)']['blend_pr_auc']:.3f}"
         + (" - on this data the name match adds little beyond the other new-payee signals, which we report as found."
-           if ab['Without name-match (CoP)']['blend_pr_auc'] >= ab['Full model']['blend_pr_auc'] else "."),
+           if ab['Without name-match (CoP)']['blend_pr_auc'] >= ab['Full model']['blend_pr_auc'] else ".")
+        + f" Removing the memo model moves blend PR-AUC to {ab['Without memo model']['blend_pr_auc']:.3f}, overall "
+        f"recall from {ab['Full model']['overall_recall']:.0%} to {ab['Without memo model']['overall_recall']:.0%} and "
+        f"impersonation recall to {ab['Without memo model']['impersonation_scam_recall']:.0%}.",
         "",
         "## 6. Threshold sweep and cost-optimal cutoff",
         "",

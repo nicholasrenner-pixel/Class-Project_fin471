@@ -107,12 +107,26 @@ def cutoffs() -> tuple[int, int]:
     st.session_state.setdefault("hold_cutoff", config.HOLD_CUTOFF)
     with st.sidebar:
         st.subheader("Tier cutoffs", icon=":material/tune:")
-        c = st.slider("CONFIRM at score ≥", 0, 100, value=st.session_state.confirm_cutoff)
-        h = st.slider("HOLD at score ≥", 0, 100, value=st.session_state.hold_cutoff)
+        st.caption("Each payment gets a risk score from 0 to 100. These two cutoffs decide which scores get a "
+                   "warning (CONFIRM) and which get paused for an analyst (HOLD).")
+        c = st.slider("CONFIRM at score ≥", 0, 100, value=st.session_state.confirm_cutoff,
+                      help="Scores from here up to the HOLD cutoff show the customer a scam warning they must "
+                           "confirm. Lower it: more payments get a warning, so more scams are interrupted but more "
+                           "honest customers are bothered. Raise it: fewer warnings, more payments go straight "
+                           "through.")
+        h = st.slider("HOLD at score ≥", 0, 100, value=st.session_state.hold_cutoff,
+                      help="Scores at or above this are paused until an analyst decides. Lower it: more payments "
+                           f"are held, which stops more fraud but costs more analyst reviews "
+                           f"(${config.ANALYST_REVIEW_COST:,.0f} each) and delays "
+                           "more honest payments. Raise it: fewer holds, cheaper, but more fraud only gets a "
+                           "warning or goes straight through.")
         st.session_state.confirm_cutoff, st.session_state.hold_cutoff = c, h
         if h < c:
             st.warning("HOLD cutoff is below CONFIRM; using CONFIRM for both.", icon=":material/warning:")
             h = c
+        st.caption(":material/arrow_downward: **Lower** = stricter: catches more fraud, bothers more honest "
+                   "customers, more analyst work.  \n:material/arrow_upward: **Higher** = looser: fewer "
+                   "interruptions, more fraud slips through.")
         st.caption(f"Defaults from config.py: {config.CONFIRM_CUTOFF} / {config.HOLD_CUTOFF}")
     return c, h
 

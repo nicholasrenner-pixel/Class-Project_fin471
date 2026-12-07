@@ -49,9 +49,10 @@ def make_supervised(kind: str, cols: list[str] = FEATURE_COLUMNS) -> Any:
     # Monotonic constraints: risk may only go UP with these (+1) or DOWN (-1), all else equal.
     # WHY: without them the trees learned quirks like "8x the usual amount is safer than 5x",
     # which no analyst or examiner would accept. Sensible behaviour > a tiny metric gain.
-    # Kept to amount + session signals: in a one-off development experiment, constraining graph/name features too cost test PR-AUC (~0.84 -> ~0.82) for no gain.
+    # Kept to amount, session and memo signals: in a one-off development experiment, constraining graph/name features too cost test PR-AUC (~0.84 -> ~0.82) for no gain.
     mono = {"log_amount": 1, "amount_zscore": 1, "amount_to_typical_ratio": 1, "pct_of_balance": 1,
-            "is_first_time_payee": 1, "is_new_device": 1, "recent_password_reset": 1, "memo_risk_keyword": 1}
+            "is_first_time_payee": 1, "is_new_device": 1, "recent_password_reset": 1, "memo_risk_keyword": 1,
+            "memo_scam_score": 1}
     return HistGradientBoostingClassifier(class_weight="balanced", max_iter=150, learning_rate=0.08,
                                           max_leaf_nodes=15, l2_regularization=1.0, early_stopping=False,
                                           monotonic_cst={k: v for k, v in mono.items() if k in cols},

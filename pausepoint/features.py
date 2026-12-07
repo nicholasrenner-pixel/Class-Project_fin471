@@ -32,7 +32,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from pausepoint import config
+from pausepoint import config, memo_model
 
 FEATURE_DESCRIPTIONS: dict[str, str] = {
     "log_amount": "Payment size (log dollars); bigger payments carry more risk",
@@ -53,6 +53,7 @@ FEATURE_DESCRIPTIONS: dict[str, str] = {
     "new_payees_last_7d": "New recipients this customer added in the last 7 days",
     "escalation_flag": "Larger than the last payment to the same recently-added recipient",
     "memo_risk_keyword": "Memo contains a scam keyword (investment, crypto, fees, IRS, verification...)",
+    "memo_scam_score": "Memo model: learned 0-1 score for how scam-like the memo reads (0 = blank or everyday)",
     "customer_account_age_days": "How long the sending customer has banked with us",
     "payee_in_degree_7d": "Distinct senders who paid this recipient in the last 7 days",
     "payee_fan_in_new_senders": "Share of those senders who started paying it within the last 7 days",
@@ -185,6 +186,7 @@ def behavioral_features(pay: pd.DataFrame, customers: pd.DataFrame, payees: pd.D
                               & (rel_age <= config.NEW_PAYEE_WINDOW_DAYS)).astype(int)
 
     out["memo_risk_keyword"] = df.memo.fillna("").str.contains(_KEYWORD_RE).astype(int)
+    out["memo_scam_score"] = memo_model.scam_score(df.memo)
     out["customer_account_age_days"] = df.customer_id.map(cust.account_age_days) + t_day
     return out.loc[pay.index]
 

@@ -17,6 +17,8 @@ import pandas as pd
 from pausepoint import rules
 from pausepoint.features import FEATURE_DESCRIPTIONS
 
+MEMO_SCAM_THRESHOLD = 0.7  # memo model score that counts as "scam-like" when picking the warning wording
+
 # feature -> plain-English sentence using the actual value (only used when it RAISES risk)
 _TEMPLATES = {
     "log_amount": lambda v, r: f"Large payment (${r['amount']:,.0f})",
@@ -37,6 +39,7 @@ _TEMPLATES = {
     "new_payees_last_7d": lambda v, r: f"{v:.0f} new recipients added in the past 7 days",
     "escalation_flag": lambda v, r: "Larger than the previous payment to this recently-added recipient",
     "memo_risk_keyword": lambda v, r: "Memo contains a common scam keyword",
+    "memo_scam_score": lambda v, r: f"Memo reads like a scam message (memo model: {v:.0%} scam-like)",
     "customer_account_age_days": lambda v, r: f"Customer account is {v:.0f} days old",
     "payee_in_degree_7d": lambda v, r: f"Recipient was paid by {v:.0f} different people in the past 7 days",
     "payee_fan_in_new_senders": lambda v, r: f"{v:.0%} of the recipient's recent senders are brand new to it",
@@ -68,15 +71,20 @@ def reason_codes(row: pd.Series, rules_fired: list[str], contributions: pd.Serie
     return reasons[:top_n]
 
 
+def _scammy_memo(row: pd.Series) -> bool:
+    """Keyword list OR the memo model says the memo reads like a scam."""
+    return bool(row["memo_risk_keyword"]) or row["memo_scam_score"] >= MEMO_SCAM_THRESHOLD
+
+
 def likely_pattern(row: pd.Series) -> str:
     """Best-guess scam pattern, used ONLY to choose the wording of the customer warning."""
     if row["is_new_device"] and (row["recent_password_reset"] or row["login_to_send_seconds"] < 90):
         return "account_takeover"
     if row["payee_pass_through_ratio"] > 0.3 or row["payee_out_degree_to_hub"] > 0:
         return "mule"
-    if row["pct_of_balance"] > 0.5 and (row["payee_name_match_score"] < 0.6 or row["memo_risk_keyword"]):
+    if row["pct_of_balance"] > 0.5 and (row["payee_name_match_score"] < 0.6 or _scammy_memo(row)):
         return "impersonation"
-    if row["escalation_flag"] or row["memo_risk_keyword"]:
+    if row["escalation_flag"] or _scammy_memo(row):
         return "romance_investment"
     return "general"
 

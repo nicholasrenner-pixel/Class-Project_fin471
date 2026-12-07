@@ -36,7 +36,7 @@ py -3.11 -m venv .venv
 pip install -r requirements.txt
 python -m scripts.build_all          # generate data -> features -> train -> evaluate (~1 minute)
 streamlit run app.py                 # open http://localhost:8501
-python -m pytest                     # 35 tests (scoring tests need the build above)
+python -m pytest                     # 39 tests (scoring tests need the build above)
 ```
 
 Optional:
@@ -71,6 +71,7 @@ pausepoint/
   config.py                    seed, cost assumptions, cutoffs, paths: every tunable number
   generate.py                  synthetic customers, payees, payments, scenarios
   features.py                  behavioral + graph features with no future leakage
+  memo_model.py                learned memo text score (how scam-like the memo reads)
   rules.py                     legacy rules baseline + hard override
   models.py                    isolation forest, logistic regression, gradient boosting, blend, tiers
   scoring.py                   score one payment end-to-end (powers the live demo)
@@ -175,9 +176,10 @@ appears in both periods (tested).
 
 ## Features, models, governance (short version)
 
-- **Features** (`features.py`, 25 total): amount vs the customer's own history (shrunk toward a segment average for new
+- **Features** (`features.py`, 26 total): amount vs the customer's own history (shrunk toward a segment average for new
   customers), share of balance, first-time payee, payee account age, name match, new device, password reset, login
-  speed, unusual hour, 1h/24h velocity, new payees in 7 days, escalation, memo keywords, and six graph features
+  speed, unusual hour, 1h/24h velocity, new payees in 7 days, escalation, memo keywords, a learned memo-model score (`memo_model.py`: letter-chunk TF-IDF + logistic
+  regression trained on example memos, so it also scores unseen words like "scammer"), and six graph features
   (recipient's distinct senders, share of new senders, pass-through within 24h, forwarding to a hub, shared device,
   2-hop distance to a reported-fraud account). No feature uses information from after the payment (proved by a test).
 - **Models** (`models.py`): rules 0-100; Isolation Forest percentile 0-100; supervised probability x100 (gradient

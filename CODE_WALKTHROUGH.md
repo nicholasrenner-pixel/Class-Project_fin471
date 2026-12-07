@@ -17,7 +17,8 @@ PausePoint scores every instant payment (RTP/FedNow) **before** it is sent and r
 ```text
 generate.py           synthetic bank: customers, payees, ~60k payments, mule transfers, labels
     |
-features.py           25 features per payment, using only data from BEFORE that payment
+features.py           26 features per payment, using only data from BEFORE that payment
+  (memo_model.py)     learned text score for how scam-like the memo reads (one of the 26)
     |
     +--> rules.py      Detector A: 7 readable rules -> 0-100 points (+ hard override)
     +--> models.py     Detector B: Isolation Forest (no labels) -> 0-100 percentile
@@ -42,7 +43,7 @@ Commands (run from the repo root):
 |---|---|
 | `python -m scripts.build_all` | Generate data, build features, train, score, validate; writes `data/`, `models/`, `exports/results.json`, `results_summary.md` (~1 min). Add `--seeds` for the seed-robustness check. |
 | `streamlit run app.py` | The app: `app.py` sets up navigation; the overview plus 7 pages live in `app_pages/`. |
-| `python -m pytest` | All tests in `tests/` (35 tests pass in the current build). |
+| `python -m pytest` | All tests in `tests/` (39 tests pass in the current build). |
 | `python -m scripts.export_charts` | Saves slide PNGs to `exports/` using the same chart functions as the app. |
 
 ---
@@ -77,9 +78,9 @@ It builds four tables for the fictional "Prairie Digital Bank": customers, payee
 - **Benign forwarding** (`_benign_forwarding`): some honest people pass money on (rent splits, family), so "forwards money" does not automatically mean "mule".
 - **Mules are assumed to bank with us**, so we can see their outflows. This is a stated limitation.
 
-### features.py: 25 features with no peeking at the future
+### features.py: 26 features with no peeking at the future
 
-`FEATURE_COLUMNS` is the exact list the models see (it is built from `FEATURE_DESCRIPTIONS`). There are 19 behavioral features (amount vs the customer's own history, new payee, new device, login speed, velocity, memo keywords) and 6 graph features (`GRAPH_FEATURES`).
+`FEATURE_COLUMNS` is the exact list the models see (it is built from `FEATURE_DESCRIPTIONS`). There are 20 behavioral features (amount vs the customer's own history, new payee, new device, login speed, velocity, memo keywords, the memo model score) and 6 graph features (`GRAPH_FEATURES`).
 
 - `features.py:behavioral_features` computes per-payment features from the customer's **earlier** payments only.
 - `features.py:GraphState` keeps a running picture of who paid whom. `query_payment` reads it, and `add_payment` / `add_transfer` update it. `flush_day` publishes yesterday's edges to the daily graph snapshot and refreshes the set of known-bad accounts.
@@ -96,6 +97,19 @@ It builds four tables for the fictional "Prairie Digital Bank": customers, payee
 - **Usual-payee pairs are seeded into the graph** (`usual_pairs`). Without them, every sender looked "new" to every payee in the first weeks. The PSI drift check caught this artifact (fan-in PSI 0.95).
 - **Shrinkage toward the segment average** (`HISTORY_SHRINKAGE_K = 5`). New customers have little history, so their "usual amount" blends their own history with their segment's average, weighted n/(n+5). The segment prior comes from the burn-in week only (`segment_stats`).
 - **age_band is never a feature.** It is stored only for the fairness analysis.
+
+### memo_model.py: the memo model
+
+A small learned text classifier that gives every memo a 0-1 "how scam-like does this read" score (`memo_scam_score`, one of the 26 features).
+
+- `memo_model.model` fits TF-IDF on 3-5 letter chunks (`char_wb`) plus logistic regression on two hand-written lists: `SCAM_EXAMPLES` (label 1: "scam", "irs penalty", "bitcoin wallet", "gift cards", "safe account"...) and `NORMAL_EXAMPLES` (label 0: "rent", "groceries", "tuition"...). It trains in milliseconds, once per process.
+- `memo_model.scam_score` scores each distinct memo once and maps the result back. A blank memo scores 0.
+
+**Design decisions to defend**
+- **Letter chunks, not whole words.** A keyword list only matches exact words. Chunks like "scam" and "gift" let the model score words it never saw: "scammer", "Scam!!", "giftcards", "bitcoins" all score above 0.6 (`tests/test_memo_model.py`).
+- **Trained on example memos, not on the bank's fraud labels.** If a feature learned from the same labels the supervised model trains on, the answer would leak into the training data. Our examples were written by hand and deliberately not copied from `generate.py`'s memo lists, so scoring the synthetic memos is a fair test on unseen text.
+- **The rules keep the keyword list (R7).** The keyword list is today's status quo; the memo model is the improvement we measure against it (results section 5, "Without memo model").
+- **Honest limits.** It only knows the kinds of wording in its examples, and some everyday memos ("birthday gift", "hockey fees") land near 0.5. The supervised model learns from the data how much to trust the score. For the default demo customer, typing "this is a scam" on a normal payment to a usual recipient raises the score from about 1 to about 29, below the CONFIRM cutoff of 40; together with other risk signals it does. A bank would retrain it on real reported-fraud memos.
 
 ### rules.py: Detector A, the status quo
 
@@ -119,7 +133,7 @@ There are seven plain threshold rules (R1-R7), each worth points. The points are
 - **Time-ordered validation split.** We choose the model on a *later* window (46-60) than it was fit on, the way it would work in production. The test period is never used for any choice.
 - **`class_weight='balanced'`.** Fraud is about 1% of rows. Without reweighting, a model can score well by ignoring fraud.
 - **Isolation Forest trains without labels.** Labels arrive late and new scams have none, so an anomaly detector is a hedge against the unknown. It is noisy on its own (car purchases and tuition look unusual too).
-- **Monotonic constraints on gradient boosting** for amount and session signals. Risk may only rise as amount, % of balance, new payee, new device, password reset or memo keyword rise. Without the constraints the trees learned quirks like "8x the usual amount is safer than 5x." The results' "9b. monotonicity" section measures this: with the constraints, the GB score never drops when the amount rises 60%. The code comment says constraining *more* features cost PR-AUC (0.842 to 0.824), so the constraints stop at these eight.
+- **Monotonic constraints on gradient boosting** for amount and session signals. Risk may only rise as amount, % of balance, new payee, new device, password reset, memo keyword or memo model score rise. Without the constraints the trees learned quirks like "8x the usual amount is safer than 5x." The results' "9b. monotonicity" section measures this: with the constraints, the GB score never drops when the amount rises 60%. The code comment says constraining *more* features cost PR-AUC (0.842 to 0.824), so the constraints stop at these nine (amount, session and memo signals).
 - **LR is always kept, for reason codes.** Even when GB is the scoring model, LR's coefficient times value gives exact, explainable contributions.
 
 ### scoring.py: score one payment, never crash
@@ -308,7 +322,7 @@ Real labelled data and re-validation; independent model validation (SR 11-7); a 
 They are policy defaults in config.py. `threshold_sweep` shows the cost-optimal cutoffs under our dollar assumptions (results section 6). The default is close to the optimum but not identical. The Cost & Thresholds page shows the optimum moves when the assumptions change.
 
 **15. Why monotonic constraints if they might cost accuracy?**
-A model that gives a bigger payment *less* scrutiny can't be defended to an analyst or examiner. Results section 9b measures this. GB never drops in the current build. LR drops in about 6% of cases because its four amount features are correlated, which is one reason a human reviews reason codes.
+A model that gives a bigger payment *less* scrutiny can't be defended to an analyst or examiner. Results section 9b measures this. GB never drops in the current build. LR drops in about 5% of cases because its four amount features are correlated, which is one reason a human reviews reason codes.
 
 ---
 
