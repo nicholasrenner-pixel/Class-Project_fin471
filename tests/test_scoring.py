@@ -57,6 +57,16 @@ def test_scoring_is_fast_enough_for_instant_payments(eng, customer):
     assert (time.perf_counter() - t0) / 5 < 1.0
 
 
+def test_scoring_crash_fails_safe_to_hold(eng, customer, monkeypatch):
+    """If anything breaks mid-scoring, the payment goes to a human, never straight through."""
+    def boom(*a, **k):
+        raise RuntimeError("feature store down")
+    monkeypatch.setattr(scoring, "behavioral_features", boom)
+    r = scoring.score_payment({"customer_id": customer.customer_id, "payee_registered_name": "Ann Lee",
+                               "amount": 100}, engine=eng)
+    assert r["ok"] and r["tier"] == "HOLD" and r["top_reasons"][0]["code"] == "ERROR"
+
+
 def test_insufficient_funds_rejected(eng, customer):
     r = scoring.score_payment({"customer_id": customer.customer_id, "payee_registered_name": "X Y",
                                "amount": 5000, "balance_before": 100}, engine=eng)

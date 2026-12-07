@@ -32,7 +32,7 @@ with c1:
         f"- **Every HOLD (score >= {hold_cut}) goes to an analyst**, who approves or rejects the payment and "
         "records why.\n"
         "- **Hard-override rules are a bright-line backstop:** e.g. new device + recent password reset + "
-        "first-time recipient is always held, whatever the models say. Rules are easy to audit and do not drift."
+        "first-time recipient + more than 50% of the balance is always held, whatever the models say. Rules are easy to audit and do not drift."
     )
 with c2:
     st.markdown("**GenAI only drafts; it never decides.** The controlled workflow:")
@@ -172,8 +172,8 @@ st.table(pd.DataFrame([
      "Our name-match feature simulates it; a real version needs a vendor or network service."),
 ], columns=["Rule / area", "What it generally means", "Implication for PausePoint"]), hide_index=True)
 st.markdown(
-    "**Technical feasibility:** scoring one payment took roughly 0.2 s on a development laptop (timed during "
-    "testing), well inside instant-payment latency budgets. Production would need a streaming feature store so "
+    "**Technical feasibility:** scoring one payment takes about 0.2-0.4 s on a development laptop (a test "
+    "requires under 1 s), well inside instant-payment latency budgets. Production would need a streaming feature store so "
     "velocity and network features are fresh at send time."
 )
 

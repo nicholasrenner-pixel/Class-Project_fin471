@@ -51,7 +51,7 @@ def preset(name: str) -> dict:
         base.update(payee_id=usual.payee_id, payee_name_entered=usual.payee_name_entered, memo="thanks!")
     elif name == "Account takeover":
         base.update(payee_name_entered="Quick Cash Holdings LLC", payee_registered_name="Quick Cash Holdings LLC",
-                    payee_account_age_days=12, amount=round(min(6 * typical, 0.85 * balance), 2), hour=3,
+                    payee_account_age_days=12, amount=round(0.7 * balance, 2), hour=3,  # attackers drain the account
                     is_new_device=True, recent_password_reset=True, login_to_send_seconds=35)
     elif name == "Impersonation scam ('IRS')":
         base.update(payee_name_entered="IRS Payment Center", payee_registered_name="Kyle Dorsey",

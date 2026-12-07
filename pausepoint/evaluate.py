@@ -488,7 +488,8 @@ def summary_markdown(res: dict) -> str:
             f"**Interpretation:** we raised the amount by 60% on {mono['payments_tested']} test payments to new recipients. "
             f"The blend score dropped for {mono['blend_share_score_dropped']:.1%} of them and gradient boosting for "
             f"{mono['gradient_boosting_share_score_dropped']:.1%}. Gradient boosting uses monotonic constraints on amount "
-            "and session features because, unconstrained, it lowered risk for ~7% of these payments when the amount went up. "
+            "and session features because, in a one-off development experiment without them, it lowered risk for about "
+            "7% of these payments when the amount went up. "
             f"Logistic regression drops for {mono['logistic_regression_share_score_dropped']:.1%}: its four amount features "
             "are highly correlated, so some get opposite-sign coefficients. That is a known weakness of reading reason "
             "codes off correlated LR coefficients, and a reason to keep a human reviewing them."]
@@ -503,7 +504,11 @@ def summary_markdown(res: dict) -> str:
             "re-validated on real data before any use.",
             "- Mule accounts are assumed to be held at our bank (so their outflows are visible). For external "
             "accounts, this needs consortium/network data.",
-            "- Labels are assumed correct; real fraud labels are delayed, noisy and incomplete.",
+            "- Labels are assumed correct; real fraud labels are delayed, noisy and incomplete. Report delays are modelled "
+            "for graph features only: the supervised models train on every day 8-60 label, including fraud first "
+            "reported after day 60, which slightly flatters the results.",
+            "- The test period has a higher fraud rate than the whole dataset because the never-seen marketplace scam "
+            "only appears there.",
             "- Dollar figures depend on assumptions in config.py; treat them as a sensitivity analysis, not a forecast.",
             "- An alert is not a finding of wrongdoing; SAR decisions remain human compliance judgments."]
     return "\n".join(out) + "\n"

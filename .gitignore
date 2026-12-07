@@ -5,3 +5,5 @@ __pycache__/
 .env
 .streamlit/secrets.toml
 data/audit_log.jsonl
+exports/*.tmp
+*.prof
