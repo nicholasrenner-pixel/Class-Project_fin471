@@ -47,6 +47,16 @@ def test_bad_input_returns_error_not_exception(eng, bad):
     assert r["ok"] is False and r["error"]
 
 
+def test_scoring_is_fast_enough_for_instant_payments(eng, customer):
+    """Instant rails settle in seconds; pre-send scoring must take well under one second."""
+    import time
+    t0 = time.perf_counter()
+    for _ in range(5):
+        scoring.score_payment({"customer_id": customer.customer_id, "payee_registered_name": "Ann Lee",
+                               "amount": 100}, engine=eng)
+    assert (time.perf_counter() - t0) / 5 < 1.0
+
+
 def test_insufficient_funds_rejected(eng, customer):
     r = scoring.score_payment({"customer_id": customer.customer_id, "payee_registered_name": "X Y",
                                "amount": 5000, "balance_before": 100}, engine=eng)

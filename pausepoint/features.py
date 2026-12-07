@@ -233,13 +233,19 @@ class GraphState:
         """Record onward money movement between accounts (mule forwarding, benign forwarding)."""
         last = self.last_in.get(sender)
         if last is not None and t - last <= self.FAST:
-            self.fast_out[sender].append((t, amount))
+            self._prune(self.fast_out[sender], t).append((t, amount))
         self._add_inflow(t, sender, receiver, amount)
         self._pending_g.append((sender, receiver))
         self._pending_t.append((sender, receiver))
 
+    def _prune(self, dq: deque, t: float) -> deque:
+        """Drop entries older than the 7-day window (only when ADDING, so queries never change state)."""
+        while dq and dq[0][0] < t - self.WINDOW:
+            dq.popleft()
+        return dq
+
     def _add_inflow(self, t: float, sender: str, receiver: str, amount: float) -> None:
-        self.incoming[receiver].append((t, sender, amount))
+        self._prune(self.incoming[receiver], t).append((t, sender, amount))
         self.first_paid.setdefault((receiver, sender), t)
         self.last_in[receiver] = t
 
@@ -255,12 +261,9 @@ class GraphState:
     # ---------------- read
     def query_payment(self, t: float, customer: str, payee: str, device: str) -> dict[str, float]:
         """Graph features for a payment at time t (uses only what was added before t)."""
-        inc = self.incoming[payee]
-        while inc and inc[0][0] < t - self.WINDOW:
-            inc.popleft()
-        fo = self.fast_out[payee]
-        while fo and fo[0][0] < t - self.WINDOW:
-            fo.popleft()
+        # read-only: filter to the window instead of popping (the live engine is shared across pages)
+        inc = [e for e in self.incoming.get(payee, ()) if e[0] >= t - self.WINDOW]
+        fo = [e for e in self.fast_out.get(payee, ()) if e[0] >= t - self.WINDOW]
         senders = {s for _, s, _ in inc}
         in_sum = sum(a for _, _, a in inc)
         new_share = (np.mean([self.first_paid[(payee, s)] >= t - self.WINDOW for s in senders]) if senders else 0.0)

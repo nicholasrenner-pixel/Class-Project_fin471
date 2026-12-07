@@ -75,6 +75,17 @@ def test_same_timestamp_payments_cannot_see_each_other():
     assert X.loc["p4", "payee_in_degree_7d"] == 1  # sees p2 only, not p3
 
 
+def test_graph_queries_do_not_change_state():
+    """The live engine is shared; a late query must not hide history from an earlier-time query."""
+    _, _, payments, transfers = _tables()
+    _, state = f.run_graph(payments, transfers, collect=False)
+    t_early = f.day_number(T0 + pd.Timedelta(days=6))
+    before = state.query_payment(t_early, "B", "M", "d9")
+    state.query_payment(t_early + 3, "B", "M", "d9")        # a later query (outside the 7-day window)
+    assert state.query_payment(t_early, "B", "M", "d9") == before
+    assert before["payee_in_degree_7d"] == 2
+
+
 def test_age_band_is_never_a_model_feature():
     assert "age_band" not in f.FEATURE_COLUMNS
     assert not any("age" in c and "band" in c for c in f.FEATURE_COLUMNS)

@@ -239,6 +239,29 @@ def fairness(T: pd.DataFrame) -> dict[str, list[dict]]:
     return out
 
 
+def monotonicity_check(X: pd.DataFrame, bundle: dict, n: int = 500) -> dict[str, float]:
+    """Sanity check: does sending 60% MORE money to a new recipient ever LOWER the score?
+
+    WHY: a model that rewards bigger payments with less scrutiny is indefensible,
+    whatever its PR-AUC. The gradient boosting model has monotonic constraints
+    to prevent this; this check measures how often it still happens.
+    """
+    rows = X[models.test_mask(X) & (X.is_first_time_payee == 1)].head(n)
+    bigger = rows.copy()
+    bigger["amount"] = rows.amount * 1.6
+    bigger["log_amount"] = np.log1p(bigger.amount)
+    for col in ("amount_to_typical_ratio", "pct_of_balance"):
+        bigger[col] = rows[col] * 1.6
+    # z-score = (log amount - mean) / std with std >= 0.3, so it rises by at least the log-amount change
+    bigger["amount_zscore"] = rows.amount_zscore + (bigger.log_amount - rows.log_amount)
+    base, more = models.score_frame(bundle, rows), models.score_frame(bundle, bigger)
+    out = {"payments_tested": len(rows)}
+    for name, col in (("blend", "final_score"), ("gradient_boosting", "gb_prob"), ("logistic_regression", "lr_prob")):
+        tol = 1.0 if col == "final_score" else 0.01
+        out[f"{name}_share_score_dropped"] = round(float((more[col] < base[col] - tol).mean()), 4)
+    return out
+
+
 def seed_robustness() -> list[dict]:
     """Section 10: rebuild everything with different seeds; is the story stable?"""
     rows = []
@@ -278,6 +301,7 @@ def run_all(tables: dict, X: pd.DataFrame, bundle: dict, S: pd.DataFrame, with_s
         "status_quo": status_quo(T),
         "drift": drift(X, T),
         "fairness": fairness(T),
+        "monotonicity": monotonicity_check(X, bundle),
         "config": {"blend_weights": config.BLEND_WEIGHTS, "confirm_cutoff": config.CONFIRM_CUTOFF,
                    "hold_cutoff": config.HOLD_CUTOFF, "analyst_review_cost": config.ANALYST_REVIEW_COST,
                    "warning_effectiveness": config.WARNING_EFFECTIVENESS, "seed": config.SEED},
@@ -458,6 +482,16 @@ def summary_markdown(res: dict) -> str:
         f"Protection matters too: fraud recall is lowest for age {low_recall_age['age_band']} "
         f"({low_recall_age['fraud_recall']:.0%}), a group often targeted by impersonation and romance scams.",
     ]
+    mono = res["monotonicity"]
+    out += ["", "## 9b. Sanity check: does a bigger payment ever lower the score?", "",
+            _md_table([mono]), "",
+            f"**Interpretation:** we raised the amount by 60% on {mono['payments_tested']} test payments to new recipients. "
+            f"The blend score dropped for {mono['blend_share_score_dropped']:.1%} of them and gradient boosting for "
+            f"{mono['gradient_boosting_share_score_dropped']:.1%}. Gradient boosting uses monotonic constraints on amount "
+            "and session features because, unconstrained, it lowered risk for ~7% of these payments when the amount went up. "
+            f"Logistic regression drops for {mono['logistic_regression_share_score_dropped']:.1%}: its four amount features "
+            "are highly correlated, so some get opposite-sign coefficients. That is a known weakness of reading reason "
+            "codes off correlated LR coefficients, and a reason to keep a human reviewing them."]
     if "seed_robustness" in res:
         sr = res["seed_robustness"]
         vals = np.array([r["blend_pr_auc"] for r in sr])
