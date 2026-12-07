@@ -1,64 +1,47 @@
-"""PausePoint home page: the problem, how the engine works, and the headline results.
+"""PausePoint entry point: page setup, grouped navigation, motion layer.
 
 Run locally:  streamlit run app.py
+Pages live in app_pages/ (Streamlit's st.navigation API; the old pages/ auto-discovery is not used).
 """
 from __future__ import annotations
 
 import streamlit as st
 
-from pausepoint import config, ui
+from pausepoint import ui
 
-ui.header("PausePoint", "A pre-send risk engine for instant payments at Prairie Digital Bank (fictional)")
-ui.cutoffs()
-res = ui.results()
-dc = {r["detector"]: r for r in res["detector_comparison"]}
-sq = {r["system"]: r for r in res["status_quo"]}
-blend, rules = dc["PausePoint blend"], dc["Rules (status quo)"]
-old, new = sq["Status quo: rules only"], sq["PausePoint (default tiers)"]
+st.set_page_config(page_title="PausePoint", page_icon=":material/pause_circle:", layout="wide",
+                   initial_sidebar_state="expanded")
 
-st.markdown(
-    "**The problem.** RTP and FedNow settle in seconds, 24/7, and payments are generally final. "
-    "That is great for customers, but it moves risk *before* the money leaves: once a scam victim "
-    "(romance, investment, impersonation) or an account-takeover attacker hits *send*, there is almost no "
-    "window to recover the money, and mule networks move it on within hours. Blocking good payments "
-    "is costly too: each analyst review costs about $25, and frustrated customers leave."
-)
-st.markdown("**The question (RegTech lecture):** *can AI reduce financial crime without blocking legitimate customers?*")
+page = st.navigation({
+    "": [
+        st.Page("app_pages/home.py", title="Overview", icon=":material/home:", default=True,
+                help="The problem, how the three tiers work, and the headline results versus today's rules."),
+    ],
+    "Live demo": [
+        st.Page("app_pages/send_payment.py", title="Send a payment", icon=":material/send_money:",
+                help="Customer view: score a payment before it is sent. Presets replay six scenarios."),
+        st.Page("app_pages/analyst_queue.py", title="Analyst queue", icon=":material/inbox:",
+                help="Held payments wait here. Draft the AI case summary, then approve or reject with a note."),
+    ],
+    "Evidence": [
+        st.Page("app_pages/network_explorer.py", title="Network explorer", icon=":material/hub:",
+                help="Mule rings: money flow around a recipient that single-payment rules cannot see."),
+        st.Page("app_pages/model_validation.py", title="Model validation", icon=":material/query_stats:",
+                help="Every validation result on the test period: detectors, scams caught, false alarms, drift."),
+        st.Page("app_pages/cost_thresholds.py", title="Cost & thresholds", icon=":material/payments:",
+                help="Dollar trade-off of each cutoff. Change the cost assumptions and watch the curves move."),
+    ],
+    "Oversight": [
+        st.Page("app_pages/governance.py", title="Governance & limits", icon=":material/policy:",
+                help="NIST AI RMF mapping, fairness by age band, regulation notes and known limitations."),
+        st.Page("app_pages/audit_log.py", title="Audit log", icon=":material/receipt_long:",
+                help="The hash-chained record of every score, warning and decision, with a tamper test."),
+    ],
+})
 
-st.subheader("How it works")
-c1, c2, c3 = st.columns(3)
-c1.success("**SEND**: low risk. Goes straight through, no friction.")
-c2.warning("**CONFIRM**: medium risk. The customer sees a scam-specific warning and must actively confirm.")
-c3.error("**HOLD**: high risk. Payment paused; an analyst reviews it with an AI-drafted, validated case summary.")
-st.markdown(
-    "Every payment is scored **before** it is sent by three detectors: readable **rules** (the status quo), "
-    "an **Isolation Forest** that flags unusual behavior without labels, and a **supervised model** trained on past "
-    "fraud. Behavioral features (amount vs. the customer's own history, new payee, new device, login speed) are "
-    "combined with **network features** (who else pays this recipient, how fast it forwards money) that catch mule "
-    "rings where every single payment looks normal. A human makes every final decision, and every event is "
-    "written to a **hash-chained audit log**."
-)
-
-st.subheader(f"Headline results (test period: days {config.TRAIN_END_DAY + 1}-{config.N_DAYS}, synthetic data)")
-m = st.columns(4)
-m[0].metric("Fraud caught (recall)", f"{new['fraud_recall']:.0%}", f"{new['fraud_recall'] - old['fraud_recall']:+.0%} vs rules")
-m[1].metric("Alerts that are real (precision)", f"{blend['precision']:.0%}", f"{blend['precision'] - rules['precision']:+.0%} vs rules")
-m[2].metric("PR-AUC (headline metric)", f"{blend['pr_auc']:.2f}", f"{blend['pr_auc'] - rules['pr_auc']:+.2f} vs rules")
-m[3].metric("Net benefit, 30 days", f"${new['net_benefit_30d']:,.0f}",
-            f"${new['net_benefit_30d'] - old['net_benefit_30d']:+,.0f} vs rules")
-st.caption(
-    f"Legit payments given any friction: {new['legit_payments_with_friction_per_day']}/day "
-    f"(rules: {old['legit_payments_with_friction_per_day']}/day). Dollar figures depend on the cost assumptions in "
-    "config.py; see the Cost & Thresholds page to change them."
-)
-
-st.subheader("Demo path")
-st.markdown(
-    "1. **Send a Payment**: score a normal payment, then an account takeover, an impersonation scam and a "
-    "legit first rent payment.\n"
-    "2. **Analyst Queue**: open a held payment, draft the AI case summary, approve or reject with a note.\n"
-    "3. **Network Explorer**: see the mule ring that amount-based rules miss.\n"
-    "4. **Model Validation** and **Cost & Thresholds**: the evidence, and the dollar trade-off of each cutoff.\n"
-    "5. **Governance & Limitations** and **Audit Log**: oversight, fairness, drift, and the tamper-evident trail."
-)
-ui.footer()
+ui.motion()
+with st.sidebar:
+    st.caption(":material/shield: PausePoint · Prairie Digital Bank (fictional) · synthetic data")
+# a new key per page re-mounts the wrapper, so the fade-in plays on every page switch
+with st.container(key=f"pp-page-{page.url_path or 'home'}"):
+    page.run()

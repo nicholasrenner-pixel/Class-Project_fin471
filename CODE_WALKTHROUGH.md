@@ -41,7 +41,7 @@ Commands (run from the repo root):
 | Command | What it does |
 |---|---|
 | `python -m scripts.build_all` | Generate data, build features, train, score, validate; writes `data/`, `models/`, `exports/results.json`, `results_summary.md` (~1 min). Add `--seeds` for the seed-robustness check. |
-| `streamlit run app.py` | The app: home page plus 7 pages in `pages/`. |
+| `streamlit run app.py` | The app: `app.py` sets up navigation; the overview plus 7 pages live in `app_pages/`. |
 | `python -m pytest` | All tests in `tests/` (35 tests pass in the current build). |
 | `python -m scripts.export_charts` | Saves slide PNGs to `exports/` using the same chart functions as the app. |
 
@@ -184,13 +184,13 @@ Every number comes from the test period. `run_all` calls every section, and `sav
 - `viz.py` holds every chart, shared by the app and `scripts/export_charts.py`, so slides and the demo always match.
 - `ui.py` handles cached loading (`engine`, `results`, `scored`, `features`), auto-build on first run (`ensure_built`), the shared sidebar cutoffs (`cutoffs`) and the disclaimer.
 - `scripts/build_all.py`: `build` runs generate, features, train and score, then saves. `main` adds evaluation and writes the results.
-- Pages: `app.py` (problem and headline results), `1_Send_a_Payment` (live demo, six presets), `2_Analyst_Queue` (AI draft, approve/reject with a required note, optional SAR referral flag), `3_Network_Explorer` (mule rings, never coloured by hidden truth), `4_Model_Validation`, `5_Cost_and_Thresholds` (re-scores live with your cutoffs and dollar assumptions), `6_Governance_and_Limitations`, `7_Audit_Log` (verify the chain; the tamper demo edits a temporary *copy*).
+- Pages (`app_pages/`, wired up in `app.py` with `st.navigation`): `home` (problem and headline results), `send_payment` (live demo, six presets), `analyst_queue` (AI draft, approve/reject with a required note, optional SAR referral flag), `network_explorer` (mule rings, never coloured by hidden truth), `model_validation`, `cost_thresholds` (re-scores live with your cutoffs and dollar assumptions), `governance`, `audit_log` (verify the chain; the tamper demo edits a temporary *copy*).
 
 ---
 
 ## 3. Trace one payment: the "Account takeover" preset
 
-1. **Page fills the form.** `pages/1_Send_a_Payment.py:preset("Account takeover")` builds a payment for the selected customer: new payee "Quick Cash Holdings LLC" with a 12-day-old account, amount = 70% of the balance (attackers drain the account), 3 a.m., new device, password reset, sent 35 seconds after login.
+1. **Page fills the form.** `app_pages/send_payment.py:preset("Account takeover")` builds a payment for the selected customer: new payee "Quick Cash Holdings LLC" with a 12-day-old account, amount = 70% of the balance (attackers drain the account), 3 a.m., new device, password reset, sent 35 seconds after login.
 2. **Submit.** The page calls `scoring.score_payment(payment, engine=eng, confirm_cutoff, hold_cutoff)`. The engine comes from `ui.engine()` and `scoring.load_engine()`, cached so the 90-day graph replay happens once.
 3. **Validate.** `scoring._validate` checks the customer exists, the amount is positive, finite, under the cap and within the balance, and the recipient name is present. The payee is unknown, so it gets `NEW-xxxxxx` plus the typed registered name and account age. A new device gets ID `D-<customer>-demo-new`.
 4. **Behavioral features.** `score_payment` timestamps the payment on day 91 at the chosen hour, appends it to the customer's history, and runs `features.behavioral_features`. Only the last row (our payment) is kept. Because history comes first and windows are `closed='left'`, the payment is compared only with the past.

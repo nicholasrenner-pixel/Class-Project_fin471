@@ -62,9 +62,11 @@ default model (`claude-sonnet-5-5`). The key is never hardcoded or committed.
 ## Repository structure
 
 ```
-app.py                         home / overview page
-pages/                         1 Send a Payment, 2 Analyst Queue, 3 Network Explorer, 4 Model Validation,
-                               5 Cost & Thresholds, 6 Governance & Limitations, 7 Audit Log
+app.py                         entry point: page setup, grouped sidebar navigation (st.navigation), motion layer
+app_pages/                     home (Overview); Live demo: send_payment, analyst_queue;
+                               Evidence: network_explorer, model_validation, cost_thresholds;
+                               Oversight: governance, audit_log
+.streamlit/config.toml         theme: light + dark modes, navy sidebar, tier colors, chart palette
 pausepoint/
   config.py                    seed, cost assumptions, cutoffs, paths: every tunable number
   generate.py                  synthetic customers, payees, payments, scenarios
@@ -85,7 +87,8 @@ tests/                         pytest: leakage proof, data sanity, scoring robus
 data/ models/ exports/         generated artifacts (reproducible from the seed)
 ```
 
-Changes from the original plan, and why: `ui.py` was added so seven pages don't repeat loading/sidebar code;
+Changes from the original plan, and why: pages use Streamlit's `st.navigation` with grouped sections (`app_pages/`)
+instead of the older `pages/` folder, so the sidebar reads Live demo / Evidence / Oversight; `ui.py` was added so seven pages don't repeat loading/sidebar code;
 data is stored as Parquet (smaller, keeps types); scripts run as modules (`python -m scripts.build_all`) so imports
 work without path hacks; `data/transfers.parquet` holds onward money movement between accounts (see below).
 

@@ -1,9 +1,88 @@
+# PausePoint theme: light + dark (settings toggle stays on), navy sidebar, Inter.
+# Adapted from Streamlit's bundled "bi-dashboard" template.
+# Chart colors = viz.SERIES (validated, colorblind-checked order) so the app matches the slide PNGs.
+
 [theme]
-base = "light"
-primaryColor = "#257de0"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 15
+headingFontSizes = ["30px", "21px", "17px", "15px", "14px", "12px"]
+headingFontWeights = [700, 650, 600, 600, 500, 500]
+metricValueFontSize = "1.9rem"
+metricValueFontWeight = 650
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+showSidebarBorder = false
+linkUnderline = false
+paddingTop = "1.25rem"
+paddingBottom = "3rem"
+
+[theme.sidebar]
+paddingTop = "1rem"
+paddingBottom = "1.5rem"
+
+[theme.light]
+primaryColor = "#1b64be"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f9f9f9"
-textColor = "#191919"
+secondaryBackgroundColor = "#f3f6fb"
+codeBackgroundColor = "#f3f6fb"
+textColor = "#14181f"
+linkColor = "#1b64be"
+borderColor = "#e2e7f0"
+blueColor = "#1b64be"
+greenColor = "#0a8a1e"
+yellowColor = "#c98a00"
+orangeColor = "#d9660f"
+redColor = "#c9302f"
+violetColor = "#6a4ce2"
+grayColor = "#6b7280"
+chartCategoricalColors = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+chartSequentialColors = ["#f3f8fe", "#dceafc", "#cce3fd", "#a8cdf8", "#84b9f3", "#5ca2f0", "#338ced", "#1b64be", "#155097", "#0e3d7e"]
+dataframeBorderColor = "#e2e7f0"
+dataframeHeaderBackgroundColor = "#f3f6fb"
+dataframeHeaderTextColor = "#4b5563"
+
+[theme.light.sidebar]
+backgroundColor = "#0f1b33"
+secondaryBackgroundColor = "#1a2847"
+codeBackgroundColor = "#1a2847"
+codeTextColor = "#e6edf8"
+textColor = "#e6edf8"
+borderColor = "#2a3a5e"
+primaryColor = "#5aa2f0"
+linkColor = "#9cc8ff"
+
+[theme.dark]
+primaryColor = "#338ced"
+backgroundColor = "#0b1020"
+secondaryBackgroundColor = "#141b2e"
+codeBackgroundColor = "#141b2e"
+textColor = "#e6e9f2"
+linkColor = "#84b9f3"
+borderColor = "#242d45"
+blueColor = "#5ca2f0"
+greenColor = "#34d399"
+yellowColor = "#facc15"
+orangeColor = "#fb923c"
+redColor = "#f87171"
+violetColor = "#a78bfa"
+grayColor = "#8e94a8"
+chartCategoricalColors = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+chartSequentialColors = ["#101a33", "#142446", "#1a2f5c", "#1f3c75", "#244a90", "#2a5aab", "#336cc6", "#4a83dc", "#6f9fe9", "#a3c4f4"]
+dataframeBorderColor = "#242d45"
+dataframeHeaderBackgroundColor = "#111829"
+dataframeHeaderTextColor = "#a4abc0"
+
+[theme.dark.sidebar]
+backgroundColor = "#070b17"
+secondaryBackgroundColor = "#111829"
+codeBackgroundColor = "#111829"
+codeTextColor = "#e6e9f2"
+textColor = "#e6e9f2"
+borderColor = "#1d2540"
+primaryColor = "#5ca2f0"
+linkColor = "#9cc8ff"
 
 [server]
 headless = true

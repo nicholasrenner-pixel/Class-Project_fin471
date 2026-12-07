@@ -23,7 +23,10 @@ DETECTOR_COLORS = {
     "Gradient Boosting": SERIES[6], "PausePoint blend": SERIES[0],
 }
 TIER_COLORS = {"SEND": "#0aac23", "CONFIRM": "#fbb315", "HOLD": "#dc3c3d"}  # status: good / warning / critical
-INK, INK_2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+# In the app, text follows the Streamlit theme (light or dark): INK=None means "inherit".
+# Lines use semi-transparent gray so they read on both surfaces. save_png() re-applies print colors.
+INK, INK_2, GRID, AXIS = None, "rgba(128,128,128,0.95)", "rgba(128,128,128,0.18)", "rgba(128,128,128,0.45)"
+PRINT_INK, PRINT_INK_2 = "#191919", "#666666"
 SEQ_BLUE = ["#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
 
 SCORE_COLUMNS = {"Rules (status quo)": "rules_score", "Isolation Forest": "anomaly_score",
@@ -31,11 +34,11 @@ SCORE_COLUMNS = {"Rules (status quo)": "rules_score", "Isolation Forest": "anoma
 
 
 def _style(fig: go.Figure, title: str, height: int = 420) -> go.Figure:
-    """House style: white surface, recessive grid and axes, system sans."""
+    """House style: transparent surface (follows the app theme), recessive grid and axes."""
     fig.update_layout(
-        title={"text": title, "x": 0, "font": {"size": 16, "color": INK}}, height=height,
-        paper_bgcolor="white", plot_bgcolor="white", font={"family": "system-ui, Segoe UI, sans-serif", "color": INK_2},
-        margin={"l": 60, "r": 30, "t": 60, "b": 50}, hoverlabel={"bgcolor": "white"},
+        title={"text": title, "x": 0, "font": {"size": 16}}, height=height,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        margin={"l": 60, "r": 30, "t": 60, "b": 50}, transition={"duration": 500, "easing": "cubic-in-out"},
         legend={"orientation": "h", "y": -0.18, "x": 0},
     )
     fig.update_xaxes(showgrid=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS)
@@ -82,7 +85,7 @@ def recall_heatmap(results: dict) -> go.Figure:
                                text=[[f"{v:.0%}" for v in row] for row in z], texttemplate="%{text}",
                                colorbar={"title": "recall"},
                                hovertemplate="%{y}<br>%{x}: %{text} flagged<extra></extra>"))
-    fig.update_yaxes(autorange="reversed", gridcolor="white")
+    fig.update_yaxes(autorange="reversed", gridcolor="rgba(0,0,0,0)")
     return _style(fig, "Which scams does each detector catch? (share of scam payments flagged)", 420)
 
 
@@ -151,7 +154,7 @@ def lookalike_friction(results: dict) -> go.Figure:
     ])
     fig.update_layout(barmode="group", bargap=0.3)
     fig.update_xaxes(title="Share of these LEGIT payments that were flagged", tickformat=".0%", range=[0, 1.05])
-    fig.update_yaxes(autorange="reversed", gridcolor="white")
+    fig.update_yaxes(autorange="reversed", gridcolor="rgba(0,0,0,0)")
     return _style(fig, "False alarms on legitimate look-alike payments", 430)
 
 
@@ -175,14 +178,16 @@ def fairness_bars(results: dict, group: str = "age_band") -> go.Figure:
 def score_gauge(score: float, confirm_cutoff: float, hold_cutoff: float, tier: str) -> go.Figure:
     """0-100 risk gauge with the three tier bands."""
     fig = go.Figure(go.Indicator(
-        mode="gauge+number", value=score, number={"font": {"size": 44, "color": INK}},
-        title={"text": f"PausePoint score -> {tier}", "font": {"size": 16, "color": INK}},
+        mode="gauge+number", value=score, number={"font": {"size": 46}, "valueformat": ".0f"},
+        title={"text": "Risk score (0-100)", "font": {"size": 14}},
         gauge={"axis": {"range": [0, 100], "tickcolor": AXIS},
-               "bar": {"color": INK, "thickness": 0.25},
-               "steps": [{"range": [0, confirm_cutoff], "color": "#d6f2da"},
-                         {"range": [confirm_cutoff, hold_cutoff], "color": "#fdecc4"},
-                         {"range": [hold_cutoff, 100], "color": "#f8d3d3"}]}))
-    fig.update_layout(height=260, margin={"l": 30, "r": 30, "t": 60, "b": 10}, paper_bgcolor="white")
+               "bar": {"color": TIER_COLORS.get(tier, AXIS), "thickness": 0.3},
+               "bgcolor": "rgba(0,0,0,0)", "borderwidth": 0,
+               # translucent tier bands read on light and dark surfaces
+               "steps": [{"range": [0, confirm_cutoff], "color": "rgba(10,172,35,0.16)"},
+                         {"range": [confirm_cutoff, hold_cutoff], "color": "rgba(251,179,21,0.20)"},
+                         {"range": [hold_cutoff, 100], "color": "rgba(220,60,61,0.18)"}]}))
+    fig.update_layout(height=240, margin={"l": 30, "r": 30, "t": 50, "b": 10}, paper_bgcolor="rgba(0,0,0,0)")
     return fig
 
 
@@ -202,7 +207,8 @@ def network_figure(G: nx.Graph, focus: str, node_kind: dict[str, str], flagged: 
         fig.add_trace(go.Scatter(
             x=[pos[n][0] for n in nodes], y=[pos[n][1] for n in nodes], mode="markers", name=kind,
             marker={"size": [22 if n == focus else 11 for n in nodes], "color": SERIES[i % len(SERIES)],
-                    "line": {"color": [INK if n in flagged else "white" for n in nodes], "width": 2}},
+                    "line": {"color": [TIER_COLORS["HOLD"] if n in flagged else "rgba(255,255,255,0.8)" for n in nodes],
+                             "width": [3 if n in flagged else 1 for n in nodes]}},
             text=nodes, hovertemplate="%{text}<extra>" + kind + "</extra>"))
     fig.update_xaxes(visible=False)
     fig.update_yaxes(visible=False)
@@ -211,6 +217,9 @@ def network_figure(G: nx.Graph, focus: str, node_kind: dict[str, str], flagged: 
 
 def save_png(fig: go.Figure, path: Path, width: int = 1200, height: int | None = None) -> bool:
     """Export a chart for slides. Returns False if kaleido/Chrome is unavailable."""
+    fig = go.Figure(fig)  # copy: slides always get a white surface and dark ink, whatever the app theme is
+    fig.update_layout(template="plotly_white", paper_bgcolor="white", plot_bgcolor="white",
+                      font={"color": PRINT_INK_2}, title_font_color=PRINT_INK)
     try:
         fig.write_image(str(path), width=width, height=height or fig.layout.height or 500, scale=2)
         return True

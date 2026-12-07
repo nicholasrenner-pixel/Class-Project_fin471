@@ -1,11 +1,16 @@
-"""Small shared Streamlit helpers: cached loading, shared sidebar cutoffs, page header.
+"""Small shared Streamlit helpers: cached loading, sidebar cutoffs, page header, cards, tier badges, motion.
 
 WHY caching: the first load replays 90 days of payments into the graph (~2 s);
 st.cache_resource keeps that in memory so every click after is instant.
+
+Look and feel: colors, fonts and radii live in .streamlit/config.toml (theme). The only CSS is the
+small animation layer in MOTION_CSS (the team asked for subtle motion); it targets the `.st-key-pp-*`
+classes that Streamlit generates for keyed containers, never Streamlit's private class names.
 """
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 
 import pandas as pd
 import streamlit as st
@@ -14,6 +19,44 @@ from pausepoint import config, scoring
 
 DISCLAIMER = ("Prototype on synthetic data for FIN 471. An alert is not a finding of wrongdoing; "
               "every hold is decided by a human, and any SAR filing is a separate compliance judgment.")
+
+# tier -> (st.badge color, Material icon); colors match viz.TIER_COLORS (good / warning / critical)
+TIER_STYLE = {"SEND": ("green", ":material/check_circle:"), "CONFIRM": ("orange", ":material/warning:"),
+              "HOLD": ("red", ":material/pause_circle:")}
+
+MOTION_CSS = """
+<style>
+@keyframes pp-fade-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes pp-gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; }
+                         100% { background-position: 0% 50%; } }
+@keyframes pp-pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 60, 61, .45); }
+                      70% { box-shadow: 0 0 0 16px rgba(220, 60, 61, 0); }
+                      100% { box-shadow: 0 0 0 0 rgba(220, 60, 61, 0); } }
+@keyframes pp-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 179, 21, 0); }
+                     50% { box-shadow: 0 0 0 8px rgba(251, 179, 21, .18); } }
+
+/* page content slides in when a page opens; cards follow a beat later */
+[class*="st-key-pp-page"] { animation: pp-fade-up .45s ease-out both; }
+[class*="st-key-pp-card"] { animation: pp-fade-up .55s ease-out .08s both;
+                            transition: transform .18s ease, box-shadow .18s ease; }
+[class*="st-key-pp-card"]:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(15, 27, 51, .10); }
+
+/* home banner: slow-moving brand gradient, white text */
+.st-key-pp-hero { background: linear-gradient(120deg, #0e3d7e, #1b64be, #257de0, #0f8a7a);
+                  background-size: 300% 300%; border-radius: 1rem; padding: 1.75rem 2rem;
+                  animation: pp-gradient 16s ease infinite, pp-fade-up .6s ease-out both; }
+.st-key-pp-hero, .st-key-pp-hero * { color: #ffffff !important; }
+
+/* live result cards: HOLD pulses three times, CONFIRM glows softly, then both stay still */
+[class*="st-key-pp-tier-hold"] { animation: pp-fade-up .4s ease-out both, pp-pulse 1.6s ease-out .4s 3; }
+[class*="st-key-pp-tier-confirm"] { animation: pp-fade-up .4s ease-out both, pp-glow 2.4s ease-in-out .4s 2; }
+[class*="st-key-pp-tier-send"] { animation: pp-fade-up .4s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-pp-"] { animation: none !important; transition: none !important; transform: none !important; }
+}
+</style>
+"""
 
 
 def ensure_built() -> None:
@@ -52,31 +95,60 @@ def features() -> pd.DataFrame:
     return pd.read_parquet(config.DATA_DIR / "features.parquet")
 
 
+def motion() -> None:
+    """Inject the animation CSS (call once per run, from the app entry point)."""
+    st.html(MOTION_CSS)
+
+
 def cutoffs() -> tuple[int, int]:
     """Tier cutoffs from the sidebar, shared by every page via session_state."""
     # plain keys (not widget keys): Streamlit drops widget state when you switch pages
     st.session_state.setdefault("confirm_cutoff", config.CONFIRM_CUTOFF)
     st.session_state.setdefault("hold_cutoff", config.HOLD_CUTOFF)
     with st.sidebar:
-        st.markdown("**Tier cutoffs**")
-        c = st.slider("CONFIRM at score >=", 0, 100, value=st.session_state.confirm_cutoff)
-        h = st.slider("HOLD at score >=", 0, 100, value=st.session_state.hold_cutoff)
+        st.subheader("Tier cutoffs", icon=":material/tune:")
+        c = st.slider("CONFIRM at score ≥", 0, 100, value=st.session_state.confirm_cutoff)
+        h = st.slider("HOLD at score ≥", 0, 100, value=st.session_state.hold_cutoff)
         st.session_state.confirm_cutoff, st.session_state.hold_cutoff = c, h
         if h < c:
-            st.warning("HOLD cutoff is below CONFIRM; using CONFIRM for both.")
+            st.warning("HOLD cutoff is below CONFIRM; using CONFIRM for both.", icon=":material/warning:")
             h = c
         st.caption(f"Defaults from config.py: {config.CONFIRM_CUTOFF} / {config.HOLD_CUTOFF}")
     return c, h
 
 
-def header(title: str, subtitle: str) -> None:
-    """Consistent page title + one-line purpose + disclaimer."""
-    st.set_page_config(page_title=f"PausePoint - {title}", page_icon=":material/pause_circle:", layout="wide")
-    st.title(title)
+def header(title: str, subtitle: str, icon: str | None = None) -> None:
+    """Consistent page title + one-line purpose. (Page config is set once in app.py.)"""
+    st.title(title, icon=icon)
     st.caption(subtitle)
+
+
+def card(name: str, **kwargs) -> st.delta_generator.DeltaGenerator:
+    """Bordered container that fades in and lifts on hover. `name` must be unique on the page."""
+    return st.container(border=True, key=f"pp-card-{name}", **kwargs)
+
+
+def kpis(name: str, items: Sequence[dict], columns: int | None = None) -> None:
+    """A row of bordered metric cards. items: dicts of st.metric keyword arguments (label, value, delta, help...)."""
+    with st.container(key=f"pp-card-{name}"):
+        grid = st.grid(columns or len(items), gap="small")
+        for item in items:
+            grid.metric(border=True, height="stretch", **item)
+
+
+def tier_badge(tier: str, label: str | None = None) -> None:
+    """Colored tier badge with icon (never color alone: the tier name is always in the label)."""
+    color, icon = TIER_STYLE.get(tier, ("gray", ":material/help:"))
+    st.badge(label or tier, icon=icon, color=color)
+
+
+def tier_md(tier: str) -> str:
+    """Inline markdown badge for a tier, for use inside text and tables."""
+    color, _ = TIER_STYLE.get(tier, ("gray", None))
+    return f":{color}-badge[{tier}]"
 
 
 def footer() -> None:
     """Disclaimer at the bottom of every page."""
-    st.divider()
-    st.caption(DISCLAIMER)
+    st.space("medium")
+    st.caption(f":material/info: {DISCLAIMER}")

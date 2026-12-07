@@ -9,14 +9,14 @@ Roles (suggestion): **A** drives the app, **B** narrates the customer/business s
 
 ---
 
-## 0. Hook (Home page, 45 s) - B
+## 0. Hook (Overview page, 45 s) - B
 
 - "RTP and FedNow settle in seconds and payments are final. That moves fraud risk to *before* the click."
 - "Our question, from the RegTech lecture: can AI reduce financial crime without blocking legitimate customers?"
 - Point at the three tiers: SEND, CONFIRM, HOLD. Point at the headline tiles: **76% of fraud caught vs 19% for
   the rules-only status quo**, and about **$341k vs $216k net benefit over 30 days** (synthetic bank, assumption-driven).
 
-## 1. Send a Payment (2.5 min) - A drives, B narrates
+## 1. Send a payment (2.5 min) - A drives, B narrates
 
 Keep the default customer. Click each preset, then **Score and send**.
 
@@ -33,7 +33,7 @@ Keep the default customer. Click each preset, then **Score and send**.
 
 Open the expander **Evidence packet**: "This is the ONLY data the AI assistant is allowed to see. No name, no age."
 
-## 2. Analyst Queue (1.5 min) - A drives, C narrates
+## 2. Analyst queue (1.5 min) - A drives, C narrates
 
 - Pick the **LIVE-...** account-takeover case at the top.
 - Click **Draft case summary**. Point at the badge ("AI draft (validated)", or "Template (no API key)" offline) and
@@ -43,13 +43,13 @@ Open the expander **Evidence packet**: "This is the ONLY data the AI assistant i
   consideration*, click **Reject: stop payment**. "The model never files a SAR. A person decides, and the reason is
   recorded."
 
-## 3. Network Explorer (1 min) - C
+## 3. Network explorer (1 min) - C
 
 - Use the first suggested recipient. "Each victim sent a normal-sized payment. The rules saw nothing (0% of mule-ring
   payments flagged). The network shows five-plus brand-new senders and ~90% forwarded within hours to a hub."
 - Bottom table: **without graph features, mule-ring recall drops from 89% to 70%.**
 
-## 4. Model Validation (1.5 min) - C
+## 4. Model validation (1.5 min) - C
 
 - "We report PR-AUC, not accuracy: a model that flags nothing is ~98% accurate."
 - PR-AUC bars: gradient boosting 0.84, blend 0.76, rules 0.20.
@@ -58,14 +58,14 @@ Open the expander **Evidence packet**: "This is the ONLY data the AI assistant i
   regression catches 62% of it, because the simpler model generalizes better.
 - Look-alikes chart: car purchases and first rent get the most friction. That is the price of catching scams.
 
-## 5. Cost & Thresholds (45 s) - B
+## 5. Cost & thresholds (45 s) - B
 
 - Drag the HOLD cutoff from 75 down to 60 and back. "Net benefit is nearly flat from ~25 to ~75; the cost-optimal
   single cutoff is 63. What really moves the answer is the assumptions: review cost, warning effectiveness."
 - Point at "who bears the loss": account takeover is unauthorized (Reg E: generally the bank's loss); APP scams are
   authorized (generally the customer's loss today).
 
-## 6. Governance + Audit Log (45 s) - C
+## 6. Governance & limits + Audit log (45 s) - C
 
 - Governance page: NIST AI RMF table, fairness by age band (friction 0.91-1.08x the overall rate; **but fraud recall
   is lowest for 65+ at 64%**, a protection gap), OFAC screening is a separate process.

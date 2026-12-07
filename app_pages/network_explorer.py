@@ -17,7 +17,7 @@ import streamlit as st
 from pausepoint import config, generate, ui, viz
 from pausepoint.features import FEATURE_DESCRIPTIONS, GRAPH_FEATURES, day_number
 
-ui.header("Network Explorer", "Why graph features catch mule rings that rules cannot see")
+ui.header("Network explorer", "Why graph features catch mule rings that rules cannot see", icon=":material/hub:")
 confirm_cut, hold_cut = ui.cutoffs()  # shared sidebar sliders (not used here, kept for consistency)
 
 MAX_NODES = 60  # beyond ~60 nodes the picture becomes a hairball nobody can read
@@ -67,24 +67,27 @@ def money_table(focus: str, payments: pd.DataFrame, moves: pd.DataFrame) -> pd.D
     return table.sort_values("timestamp").reset_index(drop=True)[["timestamp", "direction", "counterparty", "amount"]]
 
 
-st.markdown(
-    "A **mule ring** recruits accounts to receive scam money and pass it on. Each victim's payment looks "
-    "normal on its own, so rules that look at one payment miss it. The giveaway is the **network**: many "
-    "*new* senders pay a *young* account, which forwards most of the money **within 24 hours** to a hub.")
+with st.expander("What is a mule ring?", icon=":material/info:", expanded=True):
+    st.markdown(
+        "A **mule ring** recruits accounts to receive scam money and pass it on. Each victim's payment looks "
+        "normal on its own, so rules that look at one payment miss it. The giveaway is the **network**: many "
+        "*new* senders pay a *young* account, which forwards most of the money **within 24 hours** to a hub.")
 
 eng = ui.engine()
 G = eng.graph.G
 
 # ---------------------------------------------------------------- pick a recipient
 suggestions = suggested_recipients(ui.features())
-left, right = st.columns(2)
-picked = left.selectbox("Suggested recipients (high pass-through x many senders, test period)", suggestions,
-                        help="Ranked only on network signals an analyst could see; no fraud labels used.")
-typed = right.text_input("...or type any recipient id (e.g. P00042)", "").strip().upper()
+with ui.card("picker"):
+    left, right = st.columns(2)
+    picked = left.selectbox("Suggested recipients (high pass-through x many senders, test period)", suggestions,
+                            help="Ranked only on network signals an analyst could see; no fraud labels used.")
+    typed = right.text_input("...or type any recipient id (e.g. P00042)", "").strip().upper()
 focus = typed or picked
 
 if focus not in G:
-    st.warning(f"'{focus}' has no money movements in the data. Pick a suggested recipient or check the id.")
+    st.warning(f"'{focus}' has no money movements in the data. Pick a suggested recipient or check the id.",
+               icon=":material/search_off:")
     ui.footer()
     st.stop()
 
@@ -101,16 +104,18 @@ if len(to_focus):
 else:
     stats = eng.graph.query_payment(day_number(eng.now), "", focus, "")
     when = eng.now
-st.subheader(f"Network signals for {focus} (what the model saw on {when:%b %d, %Y %H:%M})")
+st.subheader(f"Network signals for {focus}", icon=":material/monitoring:")
+st.caption(f"What the model saw on {when:%b %d, %Y %H:%M}")
 labels = {"payee_in_degree_7d": "Senders, last 7 days", "payee_fan_in_new_senders": "Share of senders who are new",
           "payee_pass_through_ratio": "Forwarded within 24h", "payee_out_degree_to_hub": "Hubs it pays",
           "shared_device_across_customers": "Sender's device shared", "two_hop_risk": "Closeness to known fraud"}
 percent_features = {"payee_fan_in_new_senders", "payee_pass_through_ratio"}
-tiles = st.columns(len(GRAPH_FEATURES))
-for tile, name in zip(tiles, GRAPH_FEATURES):
-    value = stats[name]
-    shown = f"{value:.0%}" if name in percent_features else f"{value:g}"
-    tile.metric(labels[name], shown, help=FEATURE_DESCRIPTIONS[name])
+icons = {"payee_in_degree_7d": ":material/group:", "payee_fan_in_new_senders": ":material/person_add:",
+         "payee_pass_through_ratio": ":material/swap_horiz:", "payee_out_degree_to_hub": ":material/hub:",
+         "shared_device_across_customers": ":material/devices:", "two_hop_risk": ":material/warning:"}
+ui.kpis("signals", [{"label": labels[name],
+                     "value": f"{stats[name]:.0%}" if name in percent_features else f"{stats[name]:g}",
+                     "help": FEATURE_DESCRIPTIONS[name], "icon": icons[name]} for name in GRAPH_FEATURES])
 st.caption(f"{stats['payee_in_degree_7d']:g} senders in a week, {stats['payee_fan_in_new_senders']:.0%} of them "
            f"new, and {stats['payee_pass_through_ratio']:.0%} of the money forwarded within 24 hours. A normal "
            "account receives from a few long-standing payers and keeps its money. (Shared device describes the "
@@ -125,20 +130,17 @@ if focus in payee.index:
 sub = neighborhood(G, focus)
 kind = {n: "Customer (sender)" if n.startswith("C") else "Recipient account" for n in sub}
 flagged = set(sub) & eng.graph.known_bad
-st.plotly_chart(viz.network_figure(sub, focus, kind, flagged), width="stretch")
 n_customers = sum(1 for n in sub if n.startswith("C"))
-st.caption(f"Showing {len(sub)} accounts within 2 hops ({n_customers} customers, {len(sub) - n_customers} "
-           f"recipient accounts). {len(flagged)} of them (dark outline) appeared in an earlier reported fraud "
-           "case. Colors show only who is a customer vs a recipient, never the hidden truth.")
+with ui.card("graph"):
+    st.subheader("Neighborhood", icon=":material/account_tree:")
+    st.plotly_chart(viz.network_figure(sub, focus, kind, flagged), width="stretch",
+                    alt=f"Network of accounts within 2 hops of {focus}: who pays it and where the money goes next")
+    st.caption(f"Showing {len(sub)} accounts within 2 hops ({n_customers} customers, {len(sub) - n_customers} "
+               f"recipient accounts). {len(flagged)} of them (dark outline) appeared in an earlier reported fraud "
+               "case. Colors show only who is a customer vs a recipient, never the hidden truth.")
 
 # ---------------------------------------------------------------- follow the money
-st.subheader("Follow the money")
 money = money_table(focus, eng.payments, transfers())
-st.dataframe(money, width="stretch", hide_index=True, column_config={
-    "timestamp": st.column_config.DatetimeColumn("When", format="MMM D, h:mm a"),
-    "direction": "Direction", "counterparty": "From / to",
-    "amount": st.column_config.NumberColumn("Amount", format="dollar")})
-
 money_in = money[money.direction.str.startswith("In")]
 money_out = money[money.direction.str.startswith("Out")]
 in_total, out_total = money_in.amount.sum(), money_out.amount.sum()
@@ -151,21 +153,30 @@ if len(money_in) and len(money_out):
     hours = (gaps.timestamp - gaps.t_in).dt.total_seconds() / 3600
     if len(hours):
         summary += f" Typical time between money arriving and leaving: **{hours.median():.1f} hours**."
-st.markdown(summary if in_total > 0 else f"{focus} has not received any money in the data.")
+with ui.card("money"):
+    st.subheader("Follow the money", icon=":material/account_balance:")
+    st.markdown(summary if in_total > 0 else f"{focus} has not received any money in the data.")
+    st.dataframe(money, width="stretch", hide_index=True, alt=f"Every dollar into and out of {focus}, in time order",
+                 column_config={
+                     "timestamp": st.column_config.DatetimeColumn("When", format="MMM D, h:mm a"),
+                     "direction": "Direction", "counterparty": "From / to",
+                     "amount": st.column_config.NumberColumn("Amount", format="dollar")})
 
 # ---------------------------------------------------------------- does it matter? (ablation)
-st.subheader("Evidence: what graph features add to the model")
 ablation = pd.DataFrame(ui.results()["ablation"])
 ablation = ablation[ablation.variant.isin(["Full model", "Without graph features"])]
-st.dataframe(ablation[["variant", "mule_ring_recall", "overall_recall", "blend_pr_auc"]], width="stretch",
-             hide_index=True, column_config={
-                 "variant": "Model", "mule_ring_recall": st.column_config.NumberColumn("Mule-ring recall", format="percent"),
-                 "overall_recall": st.column_config.NumberColumn("All-fraud recall", format="percent"),
-                 "blend_pr_auc": st.column_config.NumberColumn("Blend PR-AUC", format="%.3f")})
 full = ablation.set_index("variant").loc["Full model"]
 no_graph = ablation.set_index("variant").loc["Without graph features"]
-st.markdown(f"Retraining without the six graph features drops mule-ring recall from **{full.mule_ring_recall:.0%}** "
-            f"to **{no_graph.mule_ring_recall:.0%}** and blend PR-AUC from **{full.blend_pr_auc:.3f}** to "
-            f"**{no_graph.blend_pr_auc:.3f}** (test period, days 61-90). The network is where mule rings show up.")
+with ui.card("evidence"):
+    st.subheader("Evidence: what graph features add to the model", icon=":material/science:")
+    st.markdown(f"Retraining without the six graph features drops mule-ring recall from **{full.mule_ring_recall:.0%}** "
+                f"to **{no_graph.mule_ring_recall:.0%}** and blend PR-AUC from **{full.blend_pr_auc:.3f}** to "
+                f"**{no_graph.blend_pr_auc:.3f}** (test period, days 61-90). The network is where mule rings show up.")
+    st.dataframe(ablation[["variant", "mule_ring_recall", "overall_recall", "blend_pr_auc"]], width="stretch",
+                 hide_index=True, alt="Mule-ring recall falls sharply when graph features are removed", column_config={
+                     "variant": "Model",
+                     "mule_ring_recall": st.column_config.ProgressColumn("Mule-ring recall", min_value=0, max_value=1, format="percent"),
+                     "overall_recall": st.column_config.ProgressColumn("All-fraud recall", min_value=0, max_value=1, format="percent"),
+                     "blend_pr_auc": st.column_config.NumberColumn("Blend PR-AUC", format="%.3f")})
 
 ui.footer()
