@@ -5,6 +5,8 @@ goes to the hash-chained audit log.
 """
 from __future__ import annotations
 
+import zlib
+
 import pandas as pd
 import streamlit as st
 
@@ -26,11 +28,13 @@ held = test[test.tier == "HOLD"]
 live = {r["payment"]["payment_id"]: r for r in st.session_state.get("live_holds", [])}
 decisions = {r["payment_id"]: r for r in audit.read_log() if r["event_type"] in ("analyst_approved", "analyst_rejected")}
 
-rows = [{"payment_id": pid, "when": "just now (live demo)", "customer_id": r["payment"]["customer_id"],
-         "amount": r["payment"]["amount"], "score": r["score"]} for pid, r in reversed(list(live.items()))]
-rows += [{"payment_id": p.payment_id, "when": f"{p.timestamp:%b %d %H:%M}", "customer_id": p.customer_id,
-          "amount": p.amount, "score": p.final_score} for p in held.sort_values("final_score", ascending=False).itertuples()]
-queue = pd.DataFrame(rows)
+rows = [{"payment_id": pid, "when": "just now (live demo)", "source": "Live demo",
+         "customer_id": r["payment"]["customer_id"], "amount": r["payment"]["amount"], "score": r["score"],
+         "override": bool(r["hard_override"])} for pid, r in reversed(list(live.items()))]
+rows += [{"payment_id": p.payment_id, "when": f"{p.timestamp:%b %d %H:%M}", "source": "History",
+          "customer_id": p.customer_id, "amount": p.amount, "score": p.final_score, "override": bool(p.hard_override)}
+         for p in held.sort_values("final_score", ascending=False).itertuples()]
+queue = pd.DataFrame(rows, columns=["payment_id", "when", "source", "customer_id", "amount", "score", "override"])
 queue["status"] = queue.payment_id.map(
     lambda p: {"analyst_approved": "released", "analyst_rejected": "stopped"}.get(decisions.get(p, {}).get("event_type"), "pending"))
 
@@ -43,20 +47,59 @@ ui.kpis("queue-kpis", [
      "icon": ":material/payments:", "help": f"${config.ANALYST_REVIEW_COST:.0f} per review (course figure)"},
 ])
 
-only_pending = st.toggle("Show pending only", value=True)
-view = queue[queue.status == "pending"] if only_pending else queue
+# ------------------------------------------------------------------ filters
+with ui.card("filters"):
+    st.markdown("**Filter the queue**")
+    f1, f2, f3 = st.columns([3, 2, 2], vertical_alignment="bottom")
+    statuses = f1.pills("Status", ["pending", "released", "stopped"], selection_mode="multi", default=["pending"],
+                        format_func=str.capitalize, help="Pick one or more. Pick none to show every status.")
+    source = f2.segmented_control("Source", ["All", "Live demo", "History"], default="All",
+                                  help="Live demo = payments you held on the Send a payment page. "
+                                       "History = test-period payments the model holds at the current cutoffs.")
+    override_only = f3.toggle("Hard override only", help="New device + password reset + new recipient + over 50% "
+                                                         "of the balance: always held, whatever the score.")
+    g1, g2, g3 = st.columns([3, 2, 2], vertical_alignment="bottom")
+    score_lo, score_hi = g1.slider("Score range", 0, 100, (0, 100))
+    min_amount = g2.number_input("Minimum amount ($)", min_value=0.0, value=0.0, step=100.0)
+    customer = g3.text_input("Customer ID contains", placeholder="e.g. C0008")
+
+keep = (queue.score.between(score_lo, score_hi) & (queue.amount >= min_amount)
+        & queue.customer_id.str.contains(customer.strip(), case=False, regex=False))
+if statuses:  # none picked = every status
+    keep &= queue.status.isin(statuses)
+if source and source != "All":  # segmented control can be cleared to None = all
+    keep &= queue.source == source
+if override_only:
+    keep &= queue.override
+view = queue[keep].reset_index(drop=True)
+
+# ------------------------------------------------------------------ queue table: click a row to open its case
+# A selection is stored as a row POSITION. A new key whenever the visible rows change clears it, so a stale
+# position can never open a different case after a filter change or a decision.
+table_key = f"queue-{zlib.crc32('|'.join(view.payment_id).encode())}"
 with ui.card("queue"):
-    st.dataframe(view, hide_index=True, width="stretch", height=240, alt="Held payments waiting for review, highest score first",
-                 column_config={"payment_id": "Payment", "when": "When", "customer_id": "Customer",
-                                "amount": st.column_config.NumberColumn("Amount", format="dollar"),
-                                "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100, format="%.0f"),
-                                "status": "Status"})
+    st.caption(f"Showing {len(view):,} of {len(queue):,} cases."
+               + (" Click a row to open its case below." if len(view) else ""))
+    event = st.dataframe(
+        view, hide_index=True, width="stretch", height=280, key=table_key, on_select="rerun",
+        selection_mode="single-cell", alt="Held payments matching the filters, highest score first",
+        column_config={"payment_id": "Payment", "when": "When", "source": "Source", "customer_id": "Customer",
+                       "amount": st.column_config.NumberColumn("Amount", format="dollar"),
+                       "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100, format="%.0f"),
+                       "override": st.column_config.CheckboxColumn("Hard override"), "status": "Status"})
 if view.empty:
-    st.caption("No cases to show. Send a risky payment on page 1, or lower the HOLD cutoff in the sidebar.")
+    st.caption("No cases match. Clear some filters, send a risky payment on the Send a payment page, or lower the "
+               "HOLD cutoff in the sidebar.")
     ui.footer()
     st.stop()
 
-pid = st.selectbox("Open case", view.payment_id, icon=":material/folder_open:")
+# Clicking any cell opens that row's case. Cell-only on purpose: with row checkboxes too, a cell in one row
+# and a checkbox in another could both be selected and disagree about which case to open.
+# Positions refer to the rows of `view` even if the user sorts the table in the browser.
+picked = [row for row, _ in event.selection.cells]
+pid = view.payment_id[picked[0]] if picked and picked[0] < len(view) else view.payment_id[0]
+if not picked:
+    st.caption(":material/touch_app: Showing the first case in the list. Click any row above to open a different one.")
 
 
 @st.cache_data(show_spinner=False)
