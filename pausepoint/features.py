@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict, deque
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 import networkx as nx
 import numpy as np
@@ -68,6 +69,7 @@ _KEYWORD_RE = re.compile(r"\b(?:" + "|".join(config.MEMO_RISK_KEYWORDS) + r")\b"
 _START = pd.Timestamp(config.START_DATE)
 
 
+@lru_cache(maxsize=None)  # the same (typed, registered) pair repeats thousands of times
 def name_match_score(entered: str | None, registered: str | None) -> float:
     """Confirmation-of-Payee style similarity, 0..1 (difflib ratio, case-insensitive)."""
     if not entered or not registered:
@@ -197,34 +199,37 @@ class GraphState:
     (where it is built from all history and then queried once).
     """
 
-    WINDOW = pd.Timedelta(days=7)
-    FAST = pd.Timedelta(hours=24)
+    # Times are float "simulation days" (day 1 starts at 1.0): fast to compare, easy to read.
+    WINDOW = 7.0   # days
+    FAST = 1.0     # 24 hours
 
-    def __init__(self) -> None:
+    def __init__(self, known_pairs: set[tuple[str, str]] | None = None) -> None:
+        """known_pairs = (customer, payee) relationships that pre-date the data (usual payees)."""
         self.incoming: dict[str, deque] = defaultdict(deque)   # node -> (t, sender, amount), last 7d
         self.fast_out: dict[str, deque] = defaultdict(deque)   # node -> (t, amount) forwarded within 24h of an inflow
-        self.first_paid: dict[tuple[str, str], pd.Timestamp] = {}  # (receiver, sender) -> first time
-        self.last_in: dict[str, pd.Timestamp] = {}
+        # (receiver, sender) -> first time paid; usual relationships count as "long ago"
+        self.first_paid: dict[tuple[str, str], float] = {(p, c): -np.inf for c, p in known_pairs or ()}
+        self.last_in: dict[str, float] = {}
         self.device_customers: dict[str, set] = defaultdict(set)
         self.G = nx.DiGraph()        # all money movements (daily snapshot)
         self.T = nx.Graph()          # account-to-account transfers only (for 2-hop risk)
         self._pending_g: list[tuple[str, str]] = []
         self._pending_t: list[tuple[str, str]] = []
-        self._frauds: list[tuple[pd.Timestamp, str]] = []   # (reported time, payee) of fraud payments seen
+        self._frauds: list[tuple[float, str]] = []   # (reported time, payee) of fraud payments seen
         self.known_bad: set[str] = set()
         self._hop: dict[str, int] = {}
 
     # ---------------- updates
-    def add_payment(self, t: pd.Timestamp, customer: str, payee: str, amount: float, device: str,
-                    reported_at: pd.Timestamp | None = None) -> None:
+    def add_payment(self, t: float, customer: str, payee: str, amount: float, device: str,
+                    reported_at: float | None = None) -> None:
         """Record a customer payment (after it has been scored). reported_at = when it was reported as fraud."""
         self._add_inflow(t, customer, payee, amount)
         self.device_customers[device].add(customer)
         self._pending_g.append((customer, payee))
-        if reported_at is not None and not pd.isna(reported_at):
+        if reported_at is not None and not np.isnan(reported_at):
             self._frauds.append((reported_at, payee))
 
-    def add_transfer(self, t: pd.Timestamp, sender: str, receiver: str, amount: float) -> None:
+    def add_transfer(self, t: float, sender: str, receiver: str, amount: float) -> None:
         """Record onward money movement between accounts (mule forwarding, benign forwarding)."""
         last = self.last_in.get(sender)
         if last is not None and t - last <= self.FAST:
@@ -233,12 +238,12 @@ class GraphState:
         self._pending_g.append((sender, receiver))
         self._pending_t.append((sender, receiver))
 
-    def _add_inflow(self, t: pd.Timestamp, sender: str, receiver: str, amount: float) -> None:
+    def _add_inflow(self, t: float, sender: str, receiver: str, amount: float) -> None:
         self.incoming[receiver].append((t, sender, amount))
         self.first_paid.setdefault((receiver, sender), t)
         self.last_in[receiver] = t
 
-    def flush_day(self, day_start: pd.Timestamp) -> None:
+    def flush_day(self, day_start: float) -> None:
         """Start a new day: publish yesterday's edges to the graph snapshot and refresh known-bad accounts."""
         self.G.add_edges_from(self._pending_g)
         self.T.add_edges_from(self._pending_t)
@@ -248,7 +253,7 @@ class GraphState:
         self._hop = nx.multi_source_dijkstra_path_length(self.T, sources, cutoff=2) if sources else {}
 
     # ---------------- read
-    def query_payment(self, t: pd.Timestamp, customer: str, payee: str, device: str) -> dict[str, float]:
+    def query_payment(self, t: float, customer: str, payee: str, device: str) -> dict[str, float]:
         """Graph features for a payment at time t (uses only what was added before t)."""
         inc = self.incoming[payee]
         while inc and inc[0][0] < t - self.WINDOW:
@@ -275,18 +280,29 @@ class GraphState:
         }
 
 
-def run_graph(payments: pd.DataFrame, transfers: pd.DataFrame,
+def usual_pairs(customers: pd.DataFrame) -> set[tuple[str, str]]:
+    """(customer, payee) pairs that existed before the data starts.
+
+    WHY: without this, every sender looks "new" to every payee in the first
+    weeks of data, an artifact the PSI drift check caught (fan-in PSI 0.95).
+    """
+    return {(c, p) for c, ps in zip(customers.customer_id, customers.usual_payees) for p in ps}
+
+
+def run_graph(payments: pd.DataFrame, transfers: pd.DataFrame, known_pairs: set[tuple[str, str]] | None = None,
               collect: bool = True) -> tuple[pd.DataFrame | None, GraphState]:
     """Replay all money movement in time order. Returns (graph features per payment, final state)."""
     ev_p = payments[["timestamp", "payment_id", "customer_id", "payee_id", "amount", "device_id", "fraud_reported_at"]].assign(kind=0)
     ev_t = transfers.rename(columns={"sender_id": "customer_id", "receiver_id": "payee_id"}).assign(kind=1)
     ev_t["timestamp"] = ev_t.timestamp.astype(ev_p.timestamp.dtype)
     ev = pd.concat([ev_p, ev_t], ignore_index=True).sort_values(["timestamp", "kind"], kind="stable")
+    ev["t"] = day_number(ev.timestamp)
+    ev["rep"] = day_number(ev.fraud_reported_at).astype(float)  # NaN = never reported / not fraud
 
-    state = GraphState()
+    state = GraphState(known_pairs)
     rows: list[dict] = []
     current_day = None
-    cols = ["timestamp", "payment_id", "customer_id", "payee_id", "amount", "device_id", "fraud_reported_at", "kind"]
+    cols = ["t", "payment_id", "customer_id", "payee_id", "amount", "device_id", "rep", "kind"]
     batch: list[tuple] = []
 
     def process(batch: list[tuple]) -> None:
@@ -306,8 +322,8 @@ def run_graph(payments: pd.DataFrame, transfers: pd.DataFrame,
         if batch and t != batch[0][0]:
             process(batch)
             batch = []
-        if t.normalize() != current_day:
-            current_day = t.normalize()
+        if np.floor(t) != current_day:
+            current_day = np.floor(t)
             state.flush_day(current_day)
         batch.append(rec)
     if batch:
@@ -324,7 +340,7 @@ def build_features(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     pay = tables["payments"].sort_values("timestamp").reset_index(drop=True)
     stats = segment_stats(pay, tables["customers"])
     beh = behavioral_features(pay, tables["customers"], tables["payees"], stats)
-    graph, _ = run_graph(pay, tables["transfers"])
+    graph, _ = run_graph(pay, tables["transfers"], usual_pairs(tables["customers"]))
     meta = pay[["payment_id", "timestamp", "day", "customer_id", "payee_id", "amount", "label",
                 "scenario_type", "event_id"]]
     feats = pd.concat([meta, beh], axis=1).join(graph, on="payment_id")

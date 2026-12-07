@@ -104,6 +104,19 @@ def _ts(day: int, hour: float, rng: np.random.Generator) -> datetime:
     return _START + timedelta(days=int(day) - 1, hours=float(hour) % 24, seconds=int(rng.integers(0, 3600)))
 
 
+def _open_day(rng: np.random.Generator, ref_day: float, young_share: float) -> float:
+    """Account-open day for a payee: young_share chance it opened 3-90 days before ref_day, else 90-4000.
+
+    WHY overlap on purpose: real legit recipients often have new accounts
+    (students, people switching banks, new LLCs) and scammers often use aged,
+    purchased or compromised accounts. Without overlap, account age alone
+    would separate fraud perfectly and every metric would be fake.
+    """
+    if rng.random() < young_share:
+        return float(ref_day - rng.uniform(3, 90))
+    return float(ref_day - rng.uniform(90, 4000))
+
+
 def _login_seconds(rng: np.random.Generator) -> float:
     """Normal login-to-send time: median ~3 minutes, people browse before paying."""
     return float(np.clip(rng.lognormal(np.log(180), 0.7), 25, 3600))
@@ -145,7 +158,7 @@ def _make_customers(b: _Builder) -> pd.DataFrame:
             for p in rng.choice(shared, rng.integers(2, 6), replace=False):
                 usual[p] = rng.lognormal(0, 0.4)
             for _ in range(rng.integers(1, 9)):  # friends & family, private to this customer
-                usual[b.new_payee(_person(rng), "individual", -rng.uniform(300, 6000))] = rng.lognormal(-0.2, 0.6)
+                usual[b.new_payee(_person(rng), "individual", _open_day(rng, 0, 0.05))] = rng.lognormal(-0.2, 0.6)
             if rng.random() < 0.55:
                 rent = float(rng.uniform(650, 1600))
                 usual[str(rng.choice(landlords))] = 0.0  # rent handled separately
@@ -214,7 +227,7 @@ def _normal_payments(b: _Builder, cust: pd.DataFrame) -> None:
             if c.segment == "small_business" and weekend and rng.random() < 0.7:
                 continue  # businesses mostly pay on weekdays
             if rng.random() < 0.03:  # occasional one-off new payee (benign noise)
-                payee = b.new_payee(_person(rng), "individual", -rng.uniform(100, 6000))
+                payee = b.new_payee(_person(rng), "individual", _open_day(rng, day, 0.15))
                 amount = c.typical_payment_amount * rng.lognormal(0, 0.6)
             else:
                 k = rng.choice(len(payees), p=weights)
@@ -222,7 +235,9 @@ def _normal_payments(b: _Builder, cust: pd.DataFrame) -> None:
                 amount = c.typical_payment_amount * c.scales[c.usual_payees.index(payee)] * rng.lognormal(0, 0.35)
             if rng.random() < 0.03:
                 amount *= rng.uniform(2, 4)  # occasional bigger payment
-            _payment(b, c, payee, day, _usual_hour(c, rng), amount,
+            web = rng.random() < 0.01  # legit: logging in from a new laptop/browser
+            _payment(b, c, payee, day, _usual_hour(c, rng), amount, new_device=web,
+                     device=f"D-{c.customer_id}-web{int(rng.integers(0, 10**6))}" if web else None,
                      entered=_entered_variant(rng, b.payees[int(payee[1:])]["payee_name"]))
         if c.rent > 0:  # monthly rent spike: 1st-3rd of each month
             landlord = c.usual_payees[-1]
@@ -254,7 +269,7 @@ def _event_days(rng: np.random.Generator, n: int, lo: int = 1, hi: int = config.
 def _account_takeover(b: _Builder, cust: pd.DataFrame) -> None:
     """Attacker logs in on a new device right after a password reset and drains funds fast."""
     rng = b.rng
-    exits = [b.new_payee(_person(rng), "scammer", -rng.uniform(5, 150)) for _ in range(30)]
+    exits = [b.new_payee(_person(rng), "scammer", _open_day(rng, rng.uniform(0, 90), 0.6)) for _ in range(30)]
     attacker_devices = [f"ATK-{k:02d}" for k in range(config.ATTACKER_DEVICE_POOL)]
     for e, (c, day) in enumerate(zip(_pick_victims(rng, cust, config.N_ATO_EVENTS, False),
                                      _event_days(rng, config.N_ATO_EVENTS))):
@@ -277,14 +292,14 @@ def _romance_investment(b: _Builder, cust: pd.DataFrame) -> None:
     real customer is the one sending.
     """
     rng = b.rng
-    shared_scammers = [b.new_payee(f"{rng.choice(PLACES)} Asset Partners LLC", "scammer", -rng.uniform(30, 700))
+    shared_scammers = [b.new_payee(f"{rng.choice(PLACES)} Asset Partners LLC", "scammer", _open_day(rng, 0, 0.3))
                        for _ in range(8)]
     memos = ["investment", "crypto fees", "gift", "help with customs", "for the platform",
              "withdrawal fee", "", "", "", "love you", "plane ticket"]
     for e, (c, d0) in enumerate(zip(_pick_victims(rng, cust, config.N_ROMANCE_VICTIMS),
                                     _event_days(rng, config.N_ROMANCE_VICTIMS, 1, config.N_DAYS - 10))):
         payee = (str(rng.choice(shared_scammers)) if rng.random() < 0.3
-                 else b.new_payee(_person(rng), "scammer", -rng.uniform(30, 700)))
+                 else b.new_payee(_person(rng), "scammer", _open_day(rng, d0, 0.4)))
         persona = _person(rng)  # name the scammer told the victim
         entered = b.payees[int(payee[1:])]["payee_name"] if rng.random() < 0.6 else persona
         n = int(rng.integers(3, 9))
@@ -305,7 +320,7 @@ def _impersonation(b: _Builder, cust: pd.DataFrame) -> None:
     memos = ["security transfer", "IRS", "verification", "", "", "account protection", "safe account"]
     for e, (c, day) in enumerate(zip(_pick_victims(rng, cust, config.N_IMPERSONATION_EVENTS),
                                      _event_days(rng, config.N_IMPERSONATION_EVENTS))):
-        payee = b.new_payee(_person(rng), "scammer", -rng.uniform(5, 400))
+        payee = b.new_payee(_person(rng), "scammer", _open_day(rng, day, 0.5))
         entered = str(rng.choice(fake_names)) if rng.random() < 0.75 else b.payees[int(payee[1:])]["payee_name"]
         _payment(b, c, payee, day, rng.uniform(9, 17), 0.0, label=1, scenario="impersonation_scam",
                  event=f"IMP{e:03d}", memo=str(rng.choice(memos)), entered=entered,
@@ -325,7 +340,7 @@ def _mule_rings(b: _Builder, cust: pd.DataFrame) -> None:
         hub = b.new_payee(_person(rng), "mule", start - rng.uniform(10, 60))
         exit_acct = b.new_payee(f"{rng.choice(PLACES)} Trading LLC", "scammer", start - rng.uniform(30, 200))
         for m in range(int(rng.integers(*config.MULES_PER_RING) + 1)):
-            mule = b.new_payee(_person(rng), "mule", start - rng.uniform(5, 40))
+            mule = b.new_payee(_person(rng), "mule", _open_day(rng, start, 0.7))
             for c in _pick_victims(rng, cust, int(rng.integers(*config.VICTIMS_PER_MULE) + 1)):
                 day = int(min(start + rng.integers(0, 12), config.N_DAYS))
                 for _ in range(1 + (rng.random() < 0.2)):
@@ -349,7 +364,7 @@ def _marketplace_drift(b: _Builder, cust: pd.DataFrame) -> None:
     for e, (c, day) in enumerate(zip(_pick_victims(rng, cust, config.N_DRIFT_VICTIMS),
                                      rng.integers(config.TRAIN_END_DAY + 1, config.N_DAYS + 1, config.N_DRIFT_VICTIMS))):
         for _ in range(1 + (rng.random() < 0.3)):
-            payee = b.new_payee(_person(rng), "scammer", day - rng.uniform(1, 30))
+            payee = b.new_payee(_person(rng), "scammer", _open_day(rng, day, 0.5))
             _payment(b, c, payee, int(day), _usual_hour(c, rng), c.typical_payment_amount * rng.uniform(0.3, 1.5),
                      label=1, scenario="marketplace_overpayment_scam", event=f"MKT{e:03d}",
                      memo=str(rng.choice(["deposit for item", "marketplace", "for the couch", ""])),
@@ -374,7 +389,7 @@ def _lookalikes(b: _Builder, cust: pd.DataFrame) -> dict[str, tuple[str, pd.Time
             if name == "first_rent_new_landlord":
                 c = pick(personal)
                 reg = f"{rng.choice(PLACES)} Property Mgmt LLC"
-                p = b.new_payee(reg, "landlord", -rng.uniform(300, 4000))
+                p = b.new_payee(reg, "landlord", _open_day(rng, day, 0.10))
                 entered = f"{rng.choice(['Oak Street', 'Maple Ridge', 'Riverview', 'Elm Court'])} Apartments" \
                     if rng.random() < 0.25 else _entered_variant(rng, reg)
                 rent = rng.uniform(800, 1900)
@@ -386,13 +401,13 @@ def _lookalikes(b: _Builder, cust: pd.DataFrame) -> dict[str, tuple[str, pd.Time
             elif name == "new_supplier_business":
                 c = pick(business)
                 reg = f"{rng.choice(PLACES)} {rng.choice(BIZ_KIND)} Inc."
-                p = b.new_payee(reg, "supplier", -rng.uniform(200, 4000))
+                p = b.new_payee(reg, "supplier", _open_day(rng, day, 0.20))
                 _payment(b, c, p, day, _usual_hour(c, rng), c.typical_payment_amount * rng.uniform(2, 6),
                          scenario=name, event=ev, memo="invoice", entered=_entered_variant(rng, reg, 0.3))
             elif name == "car_purchase_private":
                 c = pick(personal)
                 reg = _person(rng)
-                p = b.new_payee(reg, "individual", -rng.uniform(500, 6000))
+                p = b.new_payee(reg, "individual", _open_day(rng, day, 0.10))
                 entered = reg if rng.random() < 0.6 else reg.split()[0]
                 _payment(b, c, p, day, _usual_hour(c, rng), rng.uniform(4000, 18000), scenario=name, event=ev,
                          memo=str(rng.choice(["car", "truck purchase", "2015 Silverado", ""])), entered=entered)
@@ -404,7 +419,7 @@ def _lookalikes(b: _Builder, cust: pd.DataFrame) -> dict[str, tuple[str, pd.Time
             elif name == "first_time_contractor":
                 c = pick(cust)
                 reg = f"{rng.choice(PLACES)} {rng.choice(TRADES)} LLC"
-                p = b.new_payee(reg, "business", -rng.uniform(200, 5000))
+                p = b.new_payee(reg, "business", _open_day(rng, day, 0.25))
                 entered = f"{rng.choice(FIRST)}'s {reg.split()[-2]}" if rng.random() < 0.3 else _entered_variant(rng, reg)
                 _payment(b, c, p, day, _usual_hour(c, rng), rng.uniform(250, 3500), scenario=name, event=ev,
                          memo=str(rng.choice(["invoice", "water heater", "repair", ""])), entered=entered)
