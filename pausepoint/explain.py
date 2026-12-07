@@ -43,8 +43,8 @@ _TEMPLATES = {
     "payee_pass_through_ratio": lambda v, r: f"Recipient forwarded {v:.0%} of incoming money within 24 hours",
     "payee_out_degree_to_hub": lambda v, r: "Recipient forwards money to a collection 'hub' account",
     "shared_device_across_customers": lambda v, r: f"Device was used by {v:.0f} other customer(s)",
-    "two_hop_risk": lambda v, r: ("Recipient was previously reported in a confirmed fraud" if v >= 1
-                                  else "Recipient is linked to an account reported in a confirmed fraud"),
+    "two_hop_risk": lambda v, r: ("Recipient account appears in an earlier reported fraud case" if v >= 1
+                                  else "Recipient is linked to an account from an earlier reported fraud case"),
 }
 
 

@@ -59,7 +59,7 @@ FEATURE_DESCRIPTIONS: dict[str, str] = {
     "payee_pass_through_ratio": "Share of money received that the recipient sent onward within 24 hours",
     "payee_out_degree_to_hub": "Number of collection 'hub' accounts this recipient forwards money to",
     "shared_device_across_customers": "Other customers previously seen on this device",
-    "two_hop_risk": "Network closeness to a confirmed-fraud account (1 = is one, 0.66 = 1 hop, 0.33 = 2 hops)",
+    "two_hop_risk": "Network closeness to an account from a reported fraud case (1 = is one, 0.66 = 1 hop, 0.33 = 2 hops)",
 }
 GRAPH_FEATURES = ["payee_in_degree_7d", "payee_fan_in_new_senders", "payee_pass_through_ratio",
                   "payee_out_degree_to_hub", "shared_device_across_customers", "two_hop_risk"]
