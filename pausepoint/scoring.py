@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/scoring.py
+#
+# WHAT IT IS: Scores ONE payment from start to finish.
+# Checks the input, builds its features, runs the detectors, picks SEND / CONFIRM / HOLD,
+# and lists the reasons. Powers the "Send a payment" demo. If anything goes wrong it
+# fails safe: the payment is held for a human.
+# ============================================================================
 """Score ONE payment end-to-end: validate -> features -> detectors -> tier -> reasons -> warning.
 
 This powers the live "Send a Payment" demo and the analyst case view, so it

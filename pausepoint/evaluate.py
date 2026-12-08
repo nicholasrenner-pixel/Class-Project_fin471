@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/evaluate.py
+#
+# WHAT IT IS: The report card (validation).
+# Measures each detector on the held-out last 30 days only: precision, recall, false
+# alarms, dollars caught, fairness by group. Writes exports/results.json, which the app
+# and results_summary.md read.
+# ============================================================================
 """Validation: every number here comes from the TEST period (days 61-90) only.
 
 Headline metric = PR-AUC (area under the precision-recall curve). WHY: fraud

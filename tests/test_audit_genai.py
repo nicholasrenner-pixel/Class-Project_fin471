@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: tests/test_audit_genai.py
+#
+# WHAT IT IS: Automated test (run with `pytest`).
+# Checks that the audit log catches tampering and that the AI summary checker and its
+# no-API-key fallback behave. Makes no real AI calls.
+# ============================================================================
 """Audit log tamper-evidence + GenAI validator / fallback behaviour (no real API calls)."""
 import json
 from types import SimpleNamespace

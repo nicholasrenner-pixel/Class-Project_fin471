@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/rules.py
+#
+# WHAT IT IS: Detector A: the old-style fixed rules (the "status quo" PausePoint must beat).
+# Simple if-this-then-points checks (large payment to a first-time recipient, amount far
+# above usual, new device after a password reset, scam word in the memo, ...) that add up
+# to a 0-100 score.
+# ============================================================================
 """Detector A: the legacy rules baseline ("status quo").
 
 WHY keep rules at all: they are transparent, regulators and analysts read

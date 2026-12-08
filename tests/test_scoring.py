@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: tests/test_scoring.py
+#
+# WHAT IT IS: Automated test (run with `pytest`; needs build_all first).
+# Checks that scoring one payment is fast, gives sensible decisions, and never crashes
+# on bad input.
+# ============================================================================
 """score_payment must be fast, sensible, and never crash. Needs `python -m scripts.build_all` run first."""
 import pandas as pd
 import pytest

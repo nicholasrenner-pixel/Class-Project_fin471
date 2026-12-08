@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: app_pages/analyst_queue.py
+#
+# WHAT IT IS: App page: "Analyst queue".
+# Lists the payments PausePoint held. Click one to open the case: the evidence, an
+# AI-drafted summary, and buttons for the human analyst to release or block it.
+# The AI only drafts; the person decides. Everything is written to the audit log.
+# ============================================================================
 """Analyst view: held payments, AI-drafted (and validated) case summaries, human decisions.
 
 The AI drafts; the analyst decides. Every summary attempt and every decision

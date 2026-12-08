@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: tests/test_data.py
+#
+# WHAT IT IS: Automated test (run with `pytest`).
+# Checks the fake data: same seed gives the same data, the fraud rate is realistic, and
+# every fraud scenario shows up.
+# ============================================================================
 """Synthetic data sanity: reproducible, realistic fraud rate, every scenario where it should be."""
 import pandas as pd
 import pytest

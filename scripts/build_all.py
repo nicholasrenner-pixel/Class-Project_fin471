@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: scripts/build_all.py
+#
+# WHAT IT IS: The one command that builds everything: `python -m scripts.build_all`.
+# Makes the fake data, computes features, trains the models, scores every payment,
+# runs validation and writes the results. Run it before starting the app or the tests.
+# ============================================================================
 """One command builds everything: generate -> features -> train -> score -> evaluate -> export.
 
 Run from the repo root:  python -m scripts.build_all            (~1 minute)

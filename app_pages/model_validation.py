@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: app_pages/model_validation.py
+#
+# WHAT IT IS: App page: "Model validation" (does it actually work?).
+# Shows precision, recall, false-alarm rate and dollars caught, measured only on the
+# last 30 days of data that no model was trained on. Numbers come from
+# exports/results.json.
+# ============================================================================
 """Model Validation: does it actually work?
 
 Every number on this page comes from the TEST period (days 61-90), which no

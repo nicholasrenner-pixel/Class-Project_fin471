@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/models.py
+#
+# WHAT IT IS: Detectors B and C plus the combined PausePoint score.
+# B = Isolation Forest (spots payments unlike normal ones, no fraud labels needed).
+# C = a model trained on past labeled fraud. The final score blends the detectors.
+# Trained by scripts/build_all.py; used by the app pages and scoring.py.
+# ============================================================================
 """Detectors B and C, and the blended PausePoint score.
 
 * B. Isolation Forest (unsupervised): learns what "normal" looks like WITHOUT

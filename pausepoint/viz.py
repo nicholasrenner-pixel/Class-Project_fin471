@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/viz.py
+#
+# WHAT IT IS: All the charts.
+# Builds the graphs shown in the app and saved for the slides, so both always match.
+# Also the draggable network picture on the Network explorer page.
+# ============================================================================
 """Shared plotly charts (used by the app pages AND scripts/export_charts.py, so slides match the demo).
 The one exception is network_option(): an ECharts graph, because its nodes can be dragged.
 

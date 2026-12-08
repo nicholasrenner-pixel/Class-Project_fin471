@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: app_pages/home.py
+#
+# WHAT IT IS: App page: "Overview" (the first page you see).
+# Explains the problem (instant-payment fraud), how PausePoint decides SEND / CONFIRM /
+# HOLD, and shows the headline results.
+# ============================================================================
 """Overview page: the problem, how the engine works, and the headline results."""
 from __future__ import annotations
 

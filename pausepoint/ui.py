@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/ui.py
+#
+# WHAT IT IS: Shared helpers for the app pages (not a page itself).
+# Loads and caches the data and models, draws the sidebar cutoff sliders, page headers,
+# cards and SEND / CONFIRM / HOLD badges, so every page looks the same.
+# ============================================================================
 """Small shared Streamlit helpers: cached loading, sidebar cutoffs, page header, cards, tier badges, motion.
 
 WHY caching: the first load replays 90 days of payments into the graph (~2 s);

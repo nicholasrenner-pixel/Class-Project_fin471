@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: app_pages/governance.py
+#
+# WHAT IT IS: App page: "Governance & limits".
+# Explains how a bank would control this system: who makes final decisions, how it is
+# monitored, which rules apply, fairness checks, and where the prototype is weak.
+# ============================================================================
 """Governance & Limitations: how PausePoint would be controlled, monitored and defended at a bank.
 
 WHY this page exists: a fraud model is only usable at a bank if people can show WHO decides,

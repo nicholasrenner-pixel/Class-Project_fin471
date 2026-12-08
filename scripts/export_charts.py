@@ -1,3 +1,9 @@
+# ============================================================================
+# FILE: scripts/export_charts.py
+#
+# WHAT IT IS: Saves the app's charts as PNG pictures in exports/ for the slides.
+# Run with `python -m scripts.export_charts` after build_all.
+# ============================================================================
 """Write slide-ready PNG charts into exports/, using the SAME pausepoint.viz figures the app shows.
 
 Usage (from the repo root, after `python -m scripts.build_all`):

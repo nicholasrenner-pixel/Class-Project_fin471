@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: app_pages/network_explorer.py
+#
+# WHAT IT IS: App page: "Network explorer".
+# Draws the web of who-paid-whom around a recipient, so you can SEE a money-mule ring
+# (many new senders paying one young account that quickly forwards the money).
+# Drag the dots; click a dot or line to list its payments.
+# ============================================================================
 """Network Explorer: why graph features catch mule rings.
 
 A mule ring's payments look ordinary one at a time (normal amounts, normal

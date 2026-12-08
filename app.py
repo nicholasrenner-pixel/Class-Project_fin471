@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: app.py
+#
+# WHAT IT IS: The front door of the app. Run `streamlit run app.py` to start PausePoint.
+# Sets up the browser tab, builds the left-hand menu of pages (Overview, Send a payment,
+# Analyst queue, ...) and opens whichever page the user clicks. The pages themselves
+# live in the app_pages/ folder.
+# ============================================================================
 """PausePoint entry point: page setup, grouped navigation, motion layer.
 
 Run locally:  streamlit run app.py

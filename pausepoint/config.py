@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/config.py
+#
+# WHAT IT IS: Settings file: every adjustable number in one place.
+# Random seed, dollar cost assumptions, CONFIRM / HOLD cutoffs, file paths. Change a
+# number here and it flows through the data, models, validation and app.
+# Used by almost every other file.
+# ============================================================================
 """Every tunable number in PausePoint lives here.
 
 WHY one file: the professor (and Q&A) will ask "where did that number come

@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: app_pages/send_payment.py
+#
+# WHAT IT IS: App page: "Send a payment" (the live demo).
+# A pretend customer fills in a payment; PausePoint scores it BEFORE the money moves and
+# shows the decision (SEND, CONFIRM with a warning, or HOLD for an analyst) and why.
+# Preset scenarios make the demo repeatable.
+# ============================================================================
 """Live demo: a customer sends an instant payment; PausePoint scores it BEFORE it is sent.
 
 Presets fill the form with a realistic scenario for the chosen customer, so the

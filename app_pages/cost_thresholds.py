@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: app_pages/cost_thresholds.py
+#
+# WHAT IT IS: App page: "Cost & thresholds".
+# Lets you move the CONFIRM / HOLD cutoffs and the dollar assumptions (cost of a review,
+# cost of missed fraud) and see the total cost and fraud caught change live.
+# ============================================================================
 """Cost & Thresholds: where should we draw the line?
 
 Every alert costs money (an analyst's time, an annoyed customer) and every

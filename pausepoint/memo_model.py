@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/memo_model.py
+#
+# WHAT IT IS: A small text model that scores how scam-like a payment memo reads (0 to 1).
+# "gift cards for IRS" scores high, "rent" scores low. Its score becomes one feature.
+# Used by features.py.
+# ============================================================================
 """Memo model: a small learned text classifier that scores how scam-like a payment memo reads (0 to 1).
 
 WHY a model and not just a keyword list: a list only matches exact words. This model splits each

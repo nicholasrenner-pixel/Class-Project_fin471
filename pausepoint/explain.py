@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/explain.py
+#
+# WHAT IT IS: Explains a decision in words.
+# Builds the reason codes (for example "first-time recipient"), the warning text a customer
+# sees, and the evidence packet an analyst reviews. Used by scoring.py.
+# ============================================================================
 """Reason codes, customer warning text, and the analyst evidence packet.
 
 * Reason codes = fired rules + the biggest positive logistic-regression

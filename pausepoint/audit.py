@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/audit.py
+#
+# WHAT IT IS: The tamper-evident audit log.
+# Each record carries a fingerprint (hash) of the record before it, so changing, deleting
+# or reordering any past record is detected. Used by the app pages and genai.py.
+# ============================================================================
 """Append-only, hash-chained audit log (JSON Lines).
 
 Every record stores the hash of the record before it. record_hash =

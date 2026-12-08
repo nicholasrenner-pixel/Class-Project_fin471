@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: app_pages/audit_log.py
+#
+# WHAT IT IS: App page: "Audit log".
+# Shows every score, warning, hold and analyst decision in a tamper-evident log, checks
+# that no record was changed, and demonstrates (on a copy) that an edit gets caught.
+# ============================================================================
 """Audit Log: every score, warning, hold, analyst decision and GenAI draft, in a hash-chained file.
 
 WHY: examiners and model-risk teams need proof that the record of system scores and human

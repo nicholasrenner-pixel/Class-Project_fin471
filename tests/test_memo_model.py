@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: tests/test_memo_model.py
+#
+# WHAT IT IS: Automated test (run with `pytest`).
+# Checks the memo model: scam wording scores high, everyday memos score low, blank memos
+# score zero.
+# ============================================================================
 """The memo model: scam wording scores high, everyday memos low, blanks zero, and it reaches the features."""
 from __future__ import annotations
 

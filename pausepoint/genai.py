@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/genai.py
+#
+# WHAT IT IS: The AI assistant that DRAFTS a case summary for the analyst.
+# It only sees the evidence packet, its draft is checked before it is shown, and a human
+# always makes the final decision. Works without an API key by using a template.
+# ============================================================================
 """GenAI analyst assistant: drafts a case summary. It never makes the decision.
 
 Controlled workflow (from the course):

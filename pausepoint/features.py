@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/features.py
+#
+# WHAT IT IS: Turns raw payments into the measurements (features) the models look at.
+# Examples: is this amount unusual for the customer, is the payee new, is the device new,
+# how many new senders has this recipient had. Strict rule: a feature may only use
+# information from BEFORE the payment, never the future.
+# ============================================================================
 """Behavioral + graph features, computed with NO future leakage.
 
 The one rule: a feature for payment P may only use information from BEFORE

@@ -1,3 +1,10 @@
+# ============================================================================
+# FILE: pausepoint/costs.py
+#
+# WHAT IT IS: Puts a dollar value on a set of decisions.
+# Adds up analyst review costs, customer friction and fraud losses that got through, so
+# different cutoffs can be compared in dollars. Assumptions come from config.py.
+# ============================================================================
 """Dollar cost/benefit of a routing policy. All assumptions live in config.py.
 
 Per payment:

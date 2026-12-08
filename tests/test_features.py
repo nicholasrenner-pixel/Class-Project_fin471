@@ -1,3 +1,9 @@
+# ============================================================================
+# FILE: tests/test_features.py
+#
+# WHAT IT IS: Automated test (run with `pytest`).
+# Proves on a tiny hand-made example that features never peek at future payments.
+# ============================================================================
 """No-future-leakage proof on a tiny hand-made example, plus the age_band guard."""
 import pandas as pd
 import pytest

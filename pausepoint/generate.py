@@ -1,3 +1,11 @@
+# ============================================================================
+# FILE: pausepoint/generate.py
+#
+# WHAT IT IS: Makes the fake (synthetic) bank data. No real people or accounts.
+# Creates ~2,000 customers of the fictional Prairie Digital Bank, their payees, and 90
+# days of instant payments, with fraud scenarios (scams, account takeover, mule rings)
+# mixed in and labeled. Run by scripts/build_all.py.
+# ============================================================================
 """Synthetic data for Prairie Digital Bank (all fictional, no real personal data).
 
 What gets made (see README "Data Design" for the same list in plain English):
