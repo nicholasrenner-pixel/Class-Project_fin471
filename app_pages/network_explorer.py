@@ -7,6 +7,7 @@ This page lets the audience look at that network around any recipient.
 
 Honesty rule: payees.payee_type is the hidden ground truth from the simulator.
 An analyst would not know it, so this page never shows it or colors by it.
+Lines are colored by what PausePoint DID (its SEND / CONFIRM / HOLD tier), never by the fraud label.
 """
 from __future__ import annotations
 
@@ -14,13 +15,14 @@ import networkx as nx
 import pandas as pd
 import streamlit as st
 
-from pausepoint import config, generate, ui, viz
+from pausepoint import config, generate, models, ui, viz
 from pausepoint.features import FEATURE_DESCRIPTIONS, GRAPH_FEATURES, day_number
 
 ui.header("Network explorer", "Why graph features catch mule rings that rules cannot see", icon=":material/hub:")
-confirm_cut, hold_cut = ui.cutoffs()  # shared sidebar sliders (not used here, kept for consistency)
+confirm_cut, hold_cut = ui.cutoffs()  # shared sidebar sliders: they decide each line's color
 
 MAX_NODES = 60  # beyond ~60 nodes the picture becomes a hairball nobody can read
+TIER_ORDER = ["SEND", "CONFIRM", "HOLD"]  # least to most severe
 
 
 @st.cache_data
@@ -54,18 +56,58 @@ def neighborhood(G: nx.DiGraph, focus: str, max_nodes: int = MAX_NODES) -> nx.Di
     return G.subgraph(keep)
 
 
-def money_table(focus: str, payments: pd.DataFrame, moves: pd.DataFrame) -> pd.DataFrame:
-    """Every dollar into and out of `focus`, in time order."""
-    paid_in = payments.loc[payments.payee_id == focus, ["timestamp", "customer_id", "amount"]]
+def edge_outcomes(sub: nx.DiGraph, scored: pd.DataFrame, tiers: pd.Series,
+                  moves: pd.DataFrame) -> dict[tuple[str, str], dict]:
+    """(from, to) -> {"tier", "text"} for every line in the picture.
+
+    Customer -> recipient lines are customer payments that PausePoint scored; one line can carry several
+    payments, so it shows the most severe tier among them. Account -> account lines are onward transfers
+    (money forwarded after it arrived): they are not customer payments, so PausePoint never scored them.
+    """
+    nodes = set(sub)
+    pay = scored[scored.customer_id.isin(nodes) & scored.payee_id.isin(nodes)]
+    pay = pay.assign(tier=pay.payment_id.map(tiers))
+    out = {}
+    for (u, v), g in pay.groupby(["customer_id", "payee_id"]):
+        counts = g.tier.value_counts()
+        mix = ", ".join(f"{counts[t]} {t}" for t in TIER_ORDER if t in counts)
+        out[(u, v)] = {"tier": max(counts.index, key=TIER_ORDER.index),
+                       "text": f"{u} → {v}<br/>{len(g)} payment(s), ${g.amount.sum():,.0f}<br/>Outcome: {mix}"}
+    moved = moves[moves.sender_id.isin(nodes) & moves.receiver_id.isin(nodes)]
+    for (u, v), g in moved.groupby(["sender_id", "receiver_id"]):
+        out.setdefault((u, v), {"tier": "TRANSFER", "text": f"{u} → {v}<br/>{len(g)} transfer(s), "
+                                f"${g.amount.sum():,.0f}<br/>Forwarded between accounts (not scored)"})
+    # every edge in the graph comes from one of the two tables; this fallback only guards the page
+    return {e: out.get(e, {"tier": "TRANSFER", "text": f"{e[0]} → {e[1]}<br/>No record found"}) for e in sub.edges()}
+
+
+def money_table(focus: str, payments: pd.DataFrame, moves: pd.DataFrame, tiers: pd.Series) -> pd.DataFrame:
+    """Every dollar into and out of `focus` (a customer or a recipient account), in time order,
+    with what PausePoint did to each customer payment."""
+    paid_in = payments.loc[payments.payee_id == focus, ["timestamp", "customer_id", "amount", "payment_id"]]
     paid_in = paid_in.rename(columns={"customer_id": "counterparty"}).assign(direction="In (customer payment)")
+    paid_out = payments.loc[payments.customer_id == focus, ["timestamp", "payee_id", "amount", "payment_id"]]
+    paid_out = paid_out.rename(columns={"payee_id": "counterparty"}).assign(direction="Out (customer payment)")
+    paid = pd.concat([paid_in, paid_out], ignore_index=True)
+    paid["outcome"] = paid.pop("payment_id").map(tiers)
     moved_in = moves.loc[moves.receiver_id == focus, ["timestamp", "sender_id", "amount"]]
     moved_in = moved_in.rename(columns={"sender_id": "counterparty"}).assign(direction="In (account transfer)")
     moved_out = moves.loc[moves.sender_id == focus, ["timestamp", "receiver_id", "amount"]]
     moved_out = moved_out.rename(columns={"receiver_id": "counterparty"}).assign(direction="Out (forwarded)")
-    table = pd.concat([paid_in, moved_in, moved_out], ignore_index=True)
+    table = pd.concat([paid, moved_in, moved_out], ignore_index=True)
+    table["outcome"] = table.outcome.fillna("Not scored")  # transfers are not customer payments
     table["timestamp"] = pd.to_datetime(table.timestamp)  # payments and transfers use different time units
-    return table.sort_values("timestamp").reset_index(drop=True)[["timestamp", "direction", "counterparty", "amount"]]
+    return (table.sort_values("timestamp").reset_index(drop=True)
+            [["timestamp", "direction", "counterparty", "amount", "outcome"]])
 
+
+MONEY_COLUMNS = {
+    "timestamp": st.column_config.DatetimeColumn("When", format="MMM D, h:mm a"),
+    "direction": "Direction", "counterparty": "From / to",
+    "amount": st.column_config.NumberColumn("Amount", format="dollar"),
+    "outcome": st.column_config.TextColumn(
+        "Outcome", help="What PausePoint did to the payment, at the sidebar cutoffs. Transfers between accounts "
+                        "are not customer payments, so they are not scored.")}
 
 with st.expander("What is a mule ring?", icon=":material/info:", expanded=True):
     st.markdown(
@@ -131,18 +173,62 @@ sub = neighborhood(G, focus)
 kind = {n: "Customer (sender)" if n.startswith("C") else "Recipient account" for n in sub}
 flagged = set(sub) & eng.graph.known_bad
 n_customers = sum(1 for n in sub if n.startswith("C"))
+scored = ui.scored()
+tiers = pd.Series(models.tier_for(scored.final_score, scored.hard_override, confirm_cut, hold_cut),
+                  index=scored.payment_id)
+moves = transfers()
+edges = edge_outcomes(sub, scored, tiers, moves)
+line_counts = pd.Series([e["tier"] for e in edges.values()]).value_counts()
 with ui.card("graph"):
     st.subheader("Neighborhood", icon=":material/account_tree:")
-    st.plotly_chart(viz.network_figure(sub, focus, kind, flagged), width="stretch",
-                    alt=f"Network of accounts within 2 hops of {focus}: who pays it and where the money goes next")
+    st.markdown(f"Lines: {ui.tier_md('SEND')} sent · {ui.tier_md('CONFIRM')} customer warned, had to confirm "
+                f"or cancel · {ui.tier_md('HOLD')} held for an analyst · :gray-badge[dashed] money "
+                "forwarded between accounts (not scored)")
+    event = st.echarts_chart(viz.network_option(sub, focus, kind, flagged, edges), height=560, key=f"net_{focus}",
+                             on_select="rerun",
+                             alt=f"Draggable network of accounts within 2 hops of {focus}: who pays it, where the "
+                                 "money goes next, and whether each payment was sent, warned or held")
+    st.caption(":material/touch_app: **Click** an account or a line to list its transactions below (click it "
+               "again to clear). **Drag** an account to pull it apart (it eases back when you let go), **scroll** "
+               "to zoom. A line that carries several payments shows the most severe outcome among them.")
+
+    # the click comes back as an index into the chart's nodes (list(sub)) or lines (list(sub.edges()))
+    clicked = next(((g["data_type"], list(sub)[g["data_indices"][0]] if g["data_type"] == "node"
+                     else list(sub.edges())[g["data_indices"][0]])
+                    for g in event.selection.selected if g["data_type"] in ("node", "edge") and g["data_indices"]),
+                   None)
+    if clicked is None:
+        st.info("Click an account or a line in the graph to see its transactions here.", icon=":material/touch_app:")
+    else:
+        if clicked[0] == "node":
+            acct = clicked[1]
+            rows = money_table(acct, eng.payments, moves, tiers)
+            title = f"Transactions for {acct} ({'customer' if acct.startswith('C') else 'recipient account'})"
+        else:
+            acct, to = clicked[1]
+            rows = money_table(acct, eng.payments, moves, tiers)
+            rows = rows[(rows.counterparty == to) & rows.direction.str.startswith("Out")].reset_index(drop=True)
+            title = f"Transactions on the line {acct} → {to}"
+        got = rows.loc[rows.direction.str.startswith("In"), "amount"].sum()
+        sent = rows.loc[rows.direction.str.startswith("Out"), "amount"].sum()
+        held = (rows.outcome == "HOLD").sum()
+        st.markdown(f"**{title}**: {len(rows)} transaction{'' if len(rows) == 1 else 's'}, **${got:,.0f}** in, "
+                    f"**${sent:,.0f}** out, "
+                    f"**{held}** held.")
+        st.dataframe(rows, width="stretch", hide_index=True, column_config=MONEY_COLUMNS,
+                     alt=f"{title}, in time order, with what PausePoint did to each payment")
     st.caption(f"Showing {len(sub)} accounts within 2 hops ({n_customers} customers, {len(sub) - n_customers} "
-               f"recipient accounts). {len(flagged)} of them (dark outline) appeared in an earlier reported fraud "
-               "case. Colors show only who is a customer vs a recipient, never the hidden truth.")
+               f"recipient accounts) and {len(edges)} lines: "
+               + ", ".join(f"{line_counts.get(t, 0)} {t.lower()}" for t in [*TIER_ORDER, "TRANSFER"]) + ". "
+               f"{len(flagged)} accounts (red outline) appeared in an earlier reported fraud case. Node colors show "
+               f"only customer vs recipient, never the hidden truth. Outcomes use the sidebar cutoffs "
+               f"({confirm_cut} / {hold_cut}); payments from days 1-{config.TRAIN_END_DAY} were in the training "
+               "data, so their outcomes look better than a live model would do.")
 
 # ---------------------------------------------------------------- follow the money
-money = money_table(focus, eng.payments, transfers())
+money = money_table(focus, eng.payments, moves, tiers)
 money_in = money[money.direction.str.startswith("In")]
-money_out = money[money.direction.str.startswith("Out")]
+money_out = money[money.direction == "Out (forwarded)"]  # "sent onward" = forwarded, not the account's own payments
 in_total, out_total = money_in.amount.sum(), money_out.amount.sum()
 summary = (f"{focus} received **${in_total:,.0f}** from **{money_in.counterparty.nunique()}** different "
            f"senders and sent **${out_total:,.0f}** onward ({out_total / in_total:.0%} of what came in).")
@@ -157,10 +243,7 @@ with ui.card("money"):
     st.subheader("Follow the money", icon=":material/account_balance:")
     st.markdown(summary if in_total > 0 else f"{focus} has not received any money in the data.")
     st.dataframe(money, width="stretch", hide_index=True, alt=f"Every dollar into and out of {focus}, in time order",
-                 column_config={
-                     "timestamp": st.column_config.DatetimeColumn("When", format="MMM D, h:mm a"),
-                     "direction": "Direction", "counterparty": "From / to",
-                     "amount": st.column_config.NumberColumn("Amount", format="dollar")})
+                 column_config=MONEY_COLUMNS)
 
 # ---------------------------------------------------------------- does it matter? (ablation)
 ablation = pd.DataFrame(ui.results()["ablation"])

@@ -51,6 +51,9 @@ Open the expander **Evidence packet**: "This is the ONLY data the AI assistant i
 
 - Use the first suggested recipient. "Each victim sent a normal-sized payment. The rules saw nothing (0% of mule-ring
   payments flagged). The network shows five-plus brand-new senders and ~90% forwarded within hours to a hub."
+- Grab a blue customer and drag it out: its lines follow. Red lines = PausePoint held that payment, amber = warned,
+  green = sent, gray dashed = money the mule forwarded on. Click any account or line to list its transactions
+  (each with its outcome) right under the graph; click it again to clear.
 - Bottom table: **without graph features, mule-ring recall drops from 92% to 82%.**
 
 ## 4. Model validation (1.5 min) - C

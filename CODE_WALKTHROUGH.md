@@ -195,7 +195,7 @@ Every number comes from the test period. `run_all` calls every section, and `sav
 
 ### viz.py, ui.py, scripts, app pages
 
-- `viz.py` holds every chart, shared by the app and `scripts/export_charts.py`, so slides and the demo always match.
+- `viz.py` holds every chart, shared by the app and `scripts/export_charts.py`, so slides and the demo always match. The network graph is the one ECharts chart (`network_option`), because its nodes can be dragged; its lines are colored by PausePoint's tier for those payments.
 - `ui.py` handles cached loading (`engine`, `results`, `scored`, `features`), auto-build on first run (`ensure_built`), the shared sidebar cutoffs (`cutoffs`) and the disclaimer.
 - `scripts/build_all.py`: `build` runs generate, features, train and score, then saves. `main` adds evaluation and writes the results.
 - Pages (`app_pages/`, wired up in `app.py` with `st.navigation`): `home` (problem and headline results), `send_payment` (live demo, six presets), `analyst_queue` (AI draft, approve/reject with a required note, optional SAR referral flag), `network_explorer` (mule rings, never coloured by hidden truth), `model_validation`, `cost_thresholds` (re-scores live with your cutoffs and dollar assumptions), `governance`, `audit_log` (verify the chain; the tamper demo edits a temporary *copy*).

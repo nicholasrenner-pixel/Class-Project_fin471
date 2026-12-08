@@ -1,4 +1,5 @@
 """Shared plotly charts (used by the app pages AND scripts/export_charts.py, so slides match the demo).
+The one exception is network_option(): an ECharts graph, because its nodes can be dragged.
 
 Design rules followed (so charts stay readable and colorblind-safe):
 * each detector keeps the SAME color on every chart (color follows the entity);
@@ -11,7 +12,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import networkx as nx
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from sklearn.metrics import precision_recall_curve
@@ -191,28 +191,48 @@ def score_gauge(score: float, confirm_cutoff: float, hold_cutoff: float, tier: s
     return fig
 
 
-def network_figure(G: nx.Graph, focus: str, node_kind: dict[str, str], flagged: set[str] | None = None) -> go.Figure:
-    """Money-flow graph around `focus`. node_kind: id -> customer / payee / mule / hub etc. (display only)."""
-    flagged = flagged or set()
-    pos = nx.spring_layout(G, seed=7, k=0.9 / np.sqrt(max(len(G), 1)))
-    ex, ey = [], []
-    for u, v in G.edges():
-        ex += [pos[u][0], pos[v][0], None]
-        ey += [pos[u][1], pos[v][1], None]
-    fig = go.Figure(go.Scatter(x=ex, y=ey, mode="lines", line={"width": 1, "color": AXIS}, hoverinfo="skip",
-                               showlegend=False))
+# Line style per outcome. Width and dashes differ too, so the meaning never rests on color alone.
+EDGE_STYLE = {"SEND": {"color": TIER_COLORS["SEND"], "width": 1.5},
+              "CONFIRM": {"color": TIER_COLORS["CONFIRM"], "width": 3},
+              "HOLD": {"color": TIER_COLORS["HOLD"], "width": 3.5},
+              "TRANSFER": {"color": AXIS, "width": 1.5, "type": "dashed"}}
+
+
+def network_option(G: nx.Graph, focus: str, node_kind: dict[str, str], flagged: set[str],
+                   edges: dict[tuple[str, str], dict]) -> dict:
+    """ECharts option for the draggable money-flow graph around `focus` (for st.echarts_chart).
+
+    node_kind: id -> "Customer (sender)" / "Recipient account" (display only, never the hidden truth).
+    edges: (from, to) -> {"tier": SEND/CONFIRM/HOLD/TRANSFER, "text": tooltip}. WHY ECharts, not Plotly:
+    Plotly can't drag nodes. A force layout lets you pull an account out and watch its links follow.
+    Nodes are listed in `list(G)` order and links in `list(G.edges())` order: click selections index them.
+    """
     kinds = sorted({node_kind.get(n, "account") for n in G})
-    for i, kind in enumerate(kinds):
-        nodes = [n for n in G if node_kind.get(n, "account") == kind]
-        fig.add_trace(go.Scatter(
-            x=[pos[n][0] for n in nodes], y=[pos[n][1] for n in nodes], mode="markers", name=kind,
-            marker={"size": [22 if n == focus else 11 for n in nodes], "color": SERIES[i % len(SERIES)],
-                    "line": {"color": [TIER_COLORS["HOLD"] if n in flagged else "rgba(255,255,255,0.8)" for n in nodes],
-                             "width": [3 if n in flagged else 1 for n in nodes]}},
-            text=nodes, hovertemplate="%{text}<extra>" + kind + "</extra>"))
-    fig.update_xaxes(visible=False)
-    fig.update_yaxes(visible=False)
-    return _style(fig, f"Money flow around {focus} (2 hops)", 520)
+    nodes = [{"name": n, "category": kinds.index(node_kind.get(n, "account")),
+              "symbolSize": 30 if n == focus else 14, "label": {"show": n == focus, "position": "right"},
+              "itemStyle": {"borderColor": TIER_COLORS["HOLD"], "borderWidth": 3} if n in flagged else {},
+              "tooltip": {"formatter": f"{n}<br/>{node_kind.get(n, 'account')}"
+                                       + ("<br/>In an earlier reported fraud case" if n in flagged else "")}}
+             for n in G]
+    links = [{"source": u, "target": v, "lineStyle": EDGE_STYLE[edges[(u, v)]["tier"]],
+              "tooltip": {"formatter": edges[(u, v)]["text"]}} for u, v in G.edges()]
+    return {
+        "tooltip": {},
+        "legend": {"data": kinds, "top": 0},
+        "series": [{
+            "type": "graph", "layout": "force", "draggable": True, "roam": True,
+            "force": {"repulsion": 120, "edgeLength": [30, 100], "gravity": 0.1},
+            "top": 40, "bottom": 20, "left": 20, "right": 20,  # keep clear of the legend
+            "categories": [{"name": k, "itemStyle": {"color": SERIES[[0, 6][i % 2]]}} for i, k in enumerate(kinds)],
+            "data": nodes, "links": links,
+            "edgeSymbol": ["none", "arrow"], "edgeSymbolSize": 8,
+            "lineStyle": {"opacity": 0.85, "curveness": 0.05},
+            # click an account or a line to select it; the page lists its transactions (on_select="rerun")
+            "selectedMode": "single",
+            "select": {"label": {"show": True}, "itemStyle": {"borderColor": INK_2, "borderWidth": 5},
+                       "lineStyle": {"width": 6}},
+        }],
+    }
 
 
 def save_png(fig: go.Figure, path: Path, width: int = 1200, height: int | None = None) -> bool:

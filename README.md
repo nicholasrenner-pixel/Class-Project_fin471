@@ -80,7 +80,7 @@ pausepoint/
   audit.py                     hash-chained append-only audit log
   costs.py                     dollar cost/benefit model
   evaluate.py                  every validation table -> exports/results.json + results_summary.md
-  viz.py                       shared plotly charts (app and slide exports use the same code)
+  viz.py                       shared charts (plotly; the draggable network graph is ECharts)
   ui.py                        shared Streamlit helpers (cached loading, sidebar cutoffs)
 scripts/build_all.py           one command: generate -> features -> train -> evaluate -> export
 scripts/export_charts.py       PNGs for slides
