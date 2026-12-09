@@ -43,7 +43,7 @@ Commands (run from the repo root):
 |---|---|
 | `python -m scripts.build_all` | Generate data, build features, train, score, validate; writes `data/`, `models/`, `exports/results.json`, `results_summary.md` (~1 min). Add `--seeds` for the seed-robustness check. |
 | `streamlit run app.py` | The app: `app.py` sets up navigation; the overview plus 7 pages live in `app_pages/`. |
-| `python -m pytest` | All tests in `tests/` (50 tests pass in the current build). |
+| `python -m pytest` | All tests in `tests/` (61 tests pass in the current build). |
 | `python -m scripts.export_charts` | Saves slide PNGs to `exports/` using the same chart functions as the app. |
 
 ---
@@ -198,7 +198,8 @@ Every number comes from the test period. `run_all` calls every section, and `sav
 - `viz.py` holds every chart, shared by the app and `scripts/export_charts.py`, so slides and the demo always match. The network graph is the one ECharts chart (`network_option`), because its nodes can be dragged; its lines are colored by PausePoint's tier for those payments.
 - `ui.py` handles cached loading (`engine`, `results`, `scored`, `features`), auto-build on first run (`ensure_built`), the shared sidebar cutoffs (`cutoffs`) and the disclaimer. It also draws the pieces shared by Send a payment and the analyst case file: the detector score tiles (`detector_scores`) and the reason codes (`reasons`; each tagged Rule, or Model with how much it raised the log-odds).
 - `scripts/build_all.py`: `build` runs generate, features, train and score, then saves. `main` adds evaluation and writes the results.
-- Pages (`app_pages/`, wired up in `app.py` with `st.navigation`): `home` (problem, headline results, daily alerts and fraud dollars at your cutoffs via `evaluate.daily_outcomes`, and a decision-flow diagram), `send_payment` (live demo, six presets), `analyst_queue` (case file with score gauge, reasons and a case timeline read from the audit log; AI draft, approve/reject with a required note, optional SAR referral flag), `network_explorer` (mule rings, never coloured by hidden truth), `model_validation`, `cost_thresholds` (re-scores live with your cutoffs and dollar assumptions), `governance`, `audit_log` (verify the chain; the tamper demo edits a temporary *copy*).
+- Pages (`app_pages/`, wired up in `app.py` with `st.navigation`): `home` (problem, headline results, daily alerts and fraud dollars at your cutoffs via `evaluate.daily_outcomes`, and a decision-flow diagram), `send_payment` (live demo, six presets), `analyst_queue` (case file with score gauge, reasons and a case timeline read from the audit log; AI draft, approve/reject with a required note, optional SAR referral flag), `network_explorer` (mule rings, never coloured by hidden truth), `model_validation`, `cost_thresholds` (re-scores live with your cutoffs and dollar assumptions), `governance`, `audit_log` (verify the chain; the tamper demo edits a temporary *copy*; download as JSONL or CSV), `downloads` (the results as a PDF report, an Excel workbook or one table as CSV).
+- `report.py` builds those files from `exports/results.json`, the same source as Model validation, so a download always matches the app. `tables` turns each results section into a table; `to_excel` writes one sheet per table (xlsxwriter); `to_pdf` writes a landscape report with each table and its slide chart (fpdf2). Tables longer than 25 rows (the 0-100 cutoff sweep) go only to Excel and CSV.
 
 ---
 
@@ -272,6 +273,10 @@ Every number comes from the test period. `run_all` calls every section, and `sav
 - **`test_app.py`**: the app itself (needs the build first).
   - `evaluate.daily_outcomes` (the Overview charts) adds up: one row per test day, warning and hold counts match the tiers, and held + warned + slipped-through fraud dollars equal all test-period fraud dollars.
   - Every page opens without an error (Streamlit's `AppTest` runs `app.py` and switches to each page, no browser needed).
+- **`test_report.py`**: the download files.
+  - Every table is filled and has a valid Excel sheet name; the workbook has one sheet per table.
+  - The PDF is a real multi-page PDF, even when the text has a character its built-in font lacks.
+  - Numbers print in the right format: shares as %, dollars as $, per-day counts with one decimal.
 
 Not covered by a test: the fail-safe HOLD branch in `score_payment` (it is in the code, but no test forces a crash).
 

@@ -44,6 +44,8 @@ page = st.navigation({
                 help="NIST AI RMF mapping, fairness by age band, regulation notes and known limitations."),
         st.Page("app_pages/audit_log.py", title="Audit log", icon=":material/receipt_long:",
                 help="The hash-chained record of every score, warning and decision, with a tamper test."),
+        st.Page("app_pages/downloads.py", title="Download report", icon=":material/download:",
+                help="The validation results as a PDF report, an Excel workbook, or any table as a CSV."),
     ],
 })
 

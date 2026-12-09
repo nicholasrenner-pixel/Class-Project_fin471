@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not (config.MODELS_DIR / "pausepoint_models.jobl
                                 reason="run python -m scripts.build_all first")
 
 PAGES = ["home", "send_payment", "analyst_queue", "network_explorer", "model_validation", "cost_thresholds",
-         "governance", "audit_log"]
+         "governance", "audit_log", "downloads"]
 
 
 def test_daily_outcomes_add_up_to_the_test_period():

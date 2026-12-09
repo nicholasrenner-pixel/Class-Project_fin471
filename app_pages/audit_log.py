@@ -85,6 +85,8 @@ with ui.card("check"):
         st.download_button("Download log (JSONL)", data=config.AUDIT_LOG_PATH.read_bytes(),
                            file_name="pausepoint_audit_log.jsonl", mime="application/json",
                            icon=":material/download:")
+        st.download_button("Download log (CSV)", data=df.to_csv(index=False), file_name="pausepoint_audit_log.csv",
+                           mime="text/csv", icon=":material/download:", on_click="ignore")
 
     if verify:
         res = audit.verify_chain()

@@ -8,4 +8,6 @@ kaleido==1.5.2
 anthropic==2.17.0
 joblib==1.6.0
 pyarrow==26.0.1
+xlsxwriter==3.3.5
+fpdf2==2.9.0
 pytest==9.2.0

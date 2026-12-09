@@ -36,7 +36,7 @@ py -3.11 -m venv .venv
 pip install -r requirements.txt
 python -m scripts.build_all          # generate data -> features -> train -> evaluate (~1 minute)
 streamlit run app.py                 # open http://localhost:8501
-python -m pytest                     # 50 tests (scoring and app tests need the build above)
+python -m pytest                     # 61 tests (scoring, app and report tests need the build above)
 ```
 
 Optional:
@@ -65,7 +65,7 @@ default model (`claude-sonnet-5-5`). The key is never hardcoded or committed.
 app.py                         entry point: page setup, grouped sidebar navigation (st.navigation), motion layer
 app_pages/                     home (Overview); Live demo: send_payment, analyst_queue;
                                Evidence: network_explorer, model_validation, cost_thresholds;
-                               Oversight: governance, audit_log
+                               Oversight: governance, audit_log, downloads (PDF / Excel / CSV)
 .streamlit/config.toml         theme: light + dark modes, navy sidebar, tier colors, chart palette
 pausepoint/
   config.py                    seed, cost assumptions, cutoffs, paths: every tunable number
@@ -82,9 +82,11 @@ pausepoint/
   evaluate.py                  every validation table -> exports/results.json + results_summary.md
   viz.py                       shared charts (plotly; the draggable network graph is ECharts)
   ui.py                        shared Streamlit helpers (cached loading, sidebar cutoffs)
+  report.py                    downloadable results: PDF report, Excel workbook, CSV per table
 scripts/build_all.py           one command: generate -> features -> train -> evaluate -> export
 scripts/export_charts.py       PNGs for slides
-tests/                         pytest: leakage proof, data sanity, scoring robustness, audit tamper, GenAI validator
+tests/                         pytest: leakage proof, data sanity, scoring robustness, audit tamper, GenAI validator,
+                               download files, every page opens
 data/ models/ exports/         generated artifacts (reproducible from the seed)
 ```
 
