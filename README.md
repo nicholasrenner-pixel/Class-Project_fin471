@@ -36,7 +36,7 @@ py -3.11 -m venv .venv
 pip install -r requirements.txt
 python -m scripts.build_all          # generate data -> features -> train -> evaluate (~1 minute)
 streamlit run app.py                 # open http://localhost:8501
-python -m pytest                     # 39 tests (scoring tests need the build above)
+python -m pytest                     # 50 tests (scoring and app tests need the build above)
 ```
 
 Optional:

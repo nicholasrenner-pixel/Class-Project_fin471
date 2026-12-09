@@ -39,11 +39,12 @@ SHORT = {"Normal: pay a usual recipient": ":material/check_circle: Normal",
 counts = eng.payments.groupby("customer_id").size()
 personal = eng.customers[(eng.customers.segment == "personal")
                          & eng.customers.customer_id.isin(counts[counts >= 15].index)]
+# persist_state="session" on every input below: choices and form entries survive a visit to another page
 with ui.card("toolbar"):
     who, what = st.columns([1, 4], vertical_alignment="bottom")
-    cid = who.selectbox("Customer", personal.customer_id.head(60), index=3)
+    cid = who.selectbox("Customer", personal.customer_id.head(60), index=3, key="customer", persist_state="session")
     picked = what.pills("Demo scenario (fills the form; every field stays editable)", PRESETS,
-                        default=PRESETS[0], format_func=SHORT.get, key="scenario",
+                        default=PRESETS[0], format_func=SHORT.get, key="scenario", persist_state="session",
                         wrap=True)  # in a column pills stay on one scrolling row; wrap so all six are visible
 choice = picked or st.session_state.get("_preset_for", (PRESETS[0], None))[0]  # pills can be cleared
 
@@ -117,21 +118,24 @@ with form_col, st.form("payment"):
     l, r = st.columns(2)
     with l:
         st.markdown("**Recipient**")
-        st.text_input("Existing recipient ID (blank = new recipient)", key="f_payee_id")
-        st.text_input("Recipient name typed by the customer", key="f_payee_name_entered")
-        st.text_input("Registered name at recipient's bank", key="f_payee_registered_name",
+        st.text_input("Existing recipient ID (blank = new recipient)", key="f_payee_id", persist_state="session")
+        st.text_input("Recipient name typed by the customer", key="f_payee_name_entered", persist_state="session")
+        st.text_input("Registered name at recipient's bank", key="f_payee_registered_name", persist_state="session",
                       help="Confirmation-of-Payee lookup: for a new recipient, the name on the account at the "
                            "receiving bank.")
-        st.number_input("Recipient account age (days)", min_value=0, key="f_payee_account_age_days")
-        st.text_input("Memo", key="f_memo")
+        st.number_input("Recipient account age (days)", min_value=0, key="f_payee_account_age_days",
+                        persist_state="session")
+        st.text_input("Memo", key="f_memo", persist_state="session")
     with r:
         st.markdown("**Payment and session**")
-        st.number_input("Amount ($)", min_value=0.0, step=10.0, key="f_amount")
-        st.number_input("Balance before payment ($)", min_value=0.0, step=100.0, key="f_balance_before")
-        st.slider("Hour of day", 0, 23, key="f_hour")
-        st.number_input("Seconds from login to send", min_value=0, key="f_login_to_send_seconds")
-        st.checkbox("New device", key="f_is_new_device")
-        st.checkbox("Password reset in the last day", key="f_recent_password_reset")
+        st.number_input("Amount ($)", min_value=0.0, step=10.0, key="f_amount", persist_state="session")
+        st.number_input("Balance before payment ($)", min_value=0.0, step=100.0, key="f_balance_before",
+                        persist_state="session")
+        st.slider("Hour of day", 0, 23, key="f_hour", persist_state="session")
+        st.number_input("Seconds from login to send", min_value=0, key="f_login_to_send_seconds",
+                        persist_state="session")
+        st.checkbox("New device", key="f_is_new_device", persist_state="session")
+        st.checkbox("Password reset in the last day", key="f_recent_password_reset", persist_state="session")
     submitted = st.form_submit_button("Score and send", type="primary", icon=":material/send:", width="stretch")
 
 if submitted:
@@ -201,11 +205,7 @@ with result_col:
                          "on file; we will never ask you to move money.", title="Paused for a quick review",
                          icon=":material/pause_circle:")
                 st.caption(f"Bank view: {pid} is now in the Analyst queue.")
-            ds = res["detector_scores"]
-            grid = st.grid(3, gap="small")
-            grid.metric("Rules", f"{ds.get('rules', 0):.0f}", border=True)
-            grid.metric("Anomaly", f"{ds.get('anomaly', 0):.0f}", border=True, help="Isolation Forest percentile")
-            grid.metric("Supervised", f"{ds.get('supervised', 0):.0f}", border=True)
+            ui.detector_scores(res["detector_scores"])
             memo_p = res["features"].get("memo_scam_score")  # absent on the fail-safe error path
             if memo_p is not None and str(res["payment"].get("memo") or "").strip():
                 st.caption(f":material/chat: Memo model: the memo reads **{memo_p:.0%} scam-like** "
@@ -215,9 +215,7 @@ if res and res["ok"]:
     why, saw, packet = st.tabs([":material/lightbulb: Why this score", ":material/table_chart: What the model saw",
                                 ":material/description: Evidence packet for the AI"])
     with why:
-        st.caption("Top reasons: rules first, then the model's largest contributions.")
-        for reason in res["top_reasons"]:
-            st.markdown(f"- {reason['text']} :gray-badge[{reason['code']}]")
+        ui.reasons(res["top_reasons"])
     with saw:
         st.dataframe(pd.DataFrame([{"feature": f, "value": round(v, 3), "meaning": FEATURE_DESCRIPTIONS[f]}
                                    for f, v in res["features"].items()]), hide_index=True, width="stretch",

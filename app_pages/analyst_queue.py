@@ -18,7 +18,21 @@ import zlib
 import pandas as pd
 import streamlit as st
 
-from pausepoint import audit, config, genai, models, scoring, ui
+from pausepoint import audit, config, genai, models, scoring, ui, viz
+
+# audit event -> (icon, plain-English label) for the case timeline
+EVENTS = {
+    "scored": (":material/speed:", "Scored before sending"),
+    "warned": (":material/warning:", "Customer shown a scam warning"),
+    "held": (":material/pause_circle:", "Held for analyst review"),
+    "customer_confirmed": (":material/send:", "Customer confirmed and sent it"),
+    "customer_cancelled": (":material/cancel:", "Customer cancelled it"),
+    "genai_summary_generated": (":material/smart_toy:", "AI case summary drafted and validated"),
+    "genai_validation_failed": (":material/report:", "AI draft rejected by the validator; template shown"),
+    "analyst_approved": (":material/check_circle:", "Analyst released the payment"),
+    "analyst_rejected": (":material/block:", "Analyst stopped the payment"),
+}
+STATUS_COLORS = {"pending": "orange", "released": "green", "stopped": "red"}  # always shown with the word too
 
 ui.header("Analyst queue", "Held payments wait here for a human decision", icon=":material/inbox:")
 confirm_cut, hold_cut = ui.cutoffs()
@@ -34,7 +48,8 @@ test = S[S.day > config.TRAIN_END_DAY].copy()
 test["tier"] = models.tier_for(test.final_score, test.hard_override, confirm_cut, hold_cut)
 held = test[test.tier == "HOLD"]
 live = {r["payment"]["payment_id"]: r for r in st.session_state.get("live_holds", [])}
-decisions = {r["payment_id"]: r for r in audit.read_log() if r["event_type"] in ("analyst_approved", "analyst_rejected")}
+log = audit.read_log()  # read once: feeds both the queue status and the case timeline
+decisions = {r["payment_id"]: r for r in log if r["event_type"] in ("analyst_approved", "analyst_rejected")}
 
 rows = [{"payment_id": pid, "when": "just now (live demo)", "source": "Live demo",
          "customer_id": r["payment"]["customer_id"], "amount": r["payment"]["amount"], "score": r["score"],
@@ -89,12 +104,17 @@ with ui.card("queue"):
     st.caption(f"Showing {len(view):,} of {len(queue):,} cases."
                + (" Click a row to open its case below." if len(view) else ""))
     event = st.dataframe(
-        view, hide_index=True, width="stretch", height=280, key=table_key, on_select="rerun",
+        # status as a one-item list so MultiselectColumn draws it as a colored chip (display copy only)
+        view.assign(status=view.status.map(lambda s: [s])), hide_index=True, width="stretch", height=280,
+        key=table_key, on_select="rerun",
         selection_mode="single-cell", alt="Held payments matching the filters, highest score first",
         column_config={"payment_id": "Payment", "when": "When", "source": "Source", "customer_id": "Customer",
                        "amount": st.column_config.NumberColumn("Amount", format="dollar"),
                        "score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100, format="%.0f"),
-                       "override": st.column_config.CheckboxColumn("Hard override"), "status": "Status"})
+                       "override": st.column_config.CheckboxColumn("Hard override"),
+                       "status": st.column_config.MultiselectColumn(
+                           "Status", options=list(STATUS_COLORS), color=list(STATUS_COLORS.values()),
+                           format_func=str.capitalize)})
 if view.empty:
     st.caption("No cases match. Clear some filters, send a risky payment on the Send a payment page, or lower the "
                "HOLD cutoff in the sidebar.")
@@ -111,44 +131,61 @@ if not picked:
 
 
 @st.cache_data(show_spinner=False)
-def historical_case(payment_id: str) -> dict:
-    """Rebuild score, reasons and evidence packet for a stored payment (cached per case)."""
-    return scoring.case_for_existing(payment_id, ui.features(), eng)
+def historical_case(payment_id: str, confirm_cut: int, hold_cut: int) -> dict:
+    """Rebuild score, reasons and evidence packet for a stored payment (cached per case and cutoffs)."""
+    return scoring.case_for_existing(payment_id, ui.features(), eng, confirm_cut, hold_cut)
 
 
-case = live.get(pid) or historical_case(pid)
+case = live.get(pid) or historical_case(pid, confirm_cut, hold_cut)
 pay, packet = case["payment"], case["evidence_packet"]
 
 # ------------------------------------------------------------------ case file
 st.subheader(f"Case {pid}", icon=":material/folder_open:")
 c1, c2 = st.columns([3, 2])
 with c1, ui.card("case", height="stretch"):
+    with st.container(horizontal=True, vertical_alignment="center"):
+        ui.tier_badge(case["tier"], f"{case['tier']} · score {case['score']:.0f}")
+        if case["hard_override"]:
+            st.badge("Hard override", icon=":material/gavel:", color="violet",
+                     help="New device + password reset + new recipient + over 50% of balance.")
     st.markdown(f"**${pay['amount']:,.2f}** from **{pay['customer_id']}** to "
                 f"**{pay.get('payee_name_entered') or pay['payee_id']}** (recipient id `{pay['payee_id']}`); "
                 f"memo: *{pay.get('memo') or '(blank)'}*")
-    st.markdown(f"PausePoint score **{case['score']:.0f}** -> {ui.tier_md(case['tier'])}"
-                + (" :violet-badge[Hard override]" if case["hard_override"] else ""))
-    st.markdown("**Reason codes**")
-    for r in case["top_reasons"]:
-        st.markdown(f"- {r['text']}  `{r['code']}`")
-with c2, ui.card("history", height="stretch"):
-    st.markdown("**Customer history**")
-    st.dataframe(pd.DataFrame({"fact": [k.replace("customer_", "").replace("_", " ") for k in packet if k.startswith("customer_")],
-                               "value": [str(packet[k]) for k in packet if k.startswith("customer_")]}),
-                 hide_index=True, width="stretch", alt="Facts about the customer from the evidence packet",
-                 column_config={"fact": "Fact", "value": "Value"})
+    st.plotly_chart(viz.score_gauge(case["score"], confirm_cut, hold_cut, case["tier"]), width="stretch",
+                    alt=f"Risk gauge: score {case['score']:.0f} of 100, tier {case['tier']}")
+    ui.detector_scores(case["detector_scores"])
+    st.markdown("**Why it was flagged**")
+    ui.reasons(case["top_reasons"])
+with c2:
+    with ui.card("history"):
+        st.markdown("**Customer history**")
+        st.dataframe(pd.DataFrame({"fact": [k.replace("customer_", "").replace("_", " ") for k in packet if k.startswith("customer_")],
+                                   "value": [str(packet[k]) for k in packet if k.startswith("customer_")]}),
+                     hide_index=True, width="stretch", alt="Facts about the customer from the evidence packet",
+                     column_config={"fact": "Fact", "value": "Value"})
+    with ui.card("timeline"):
+        st.markdown("**Case timeline**")
+        events = [r for r in log if r["payment_id"] == pid]  # the audit log is oldest first
+        for r in events:
+            icon, label = EVENTS.get(r["event_type"], (":material/circle:", r["event_type"]))
+            when = r["timestamp"].replace("T", " ").replace("+00:00", " UTC")
+            st.markdown(f"{icon} **{label}**  \n:gray[{when} · {r['actor']}]"
+                        + (f"  \n:gray[*{r['note'][:120]}*]" if r["note"] else ""))
+        if not events:
+            st.caption("No events yet. History payments were scored in a batch; events appear here when you draft "
+                       "a summary or decide.")
 
 # ------------------------------------------------------------------ GenAI draft
 st.subheader("Case summary draft", icon=":material/smart_toy:")
 st.caption("Drafted only from the evidence packet; numbers and cited fields are checked by a validator before "
            "you see them. It is a draft for you to verify, not a decision.")
 who, go = st.columns([2, 1], vertical_alignment="bottom")
-analyst = who.text_input("Analyst name", value=st.session_state.get("analyst", "Analyst 1"))
-st.session_state["analyst"] = analyst
+analyst = who.text_input("Analyst name", value="Analyst 1", key="analyst", persist_state="session")
 drafts = st.session_state.setdefault("drafts", {})
 if go.button("Draft case summary", icon=":material/auto_awesome:"):
     with st.spinner("Drafting and validating..."):
         drafts[pid] = genai.generate_summary(packet, actor=analyst)
+    st.rerun()  # the draft wrote an audit event; rerun so the case timeline above shows it
 if pid in drafts:
     d = drafts[pid]
     badge = {"ai": st.success, "template": st.info}[d["source"]]

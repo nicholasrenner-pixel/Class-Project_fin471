@@ -15,6 +15,9 @@ Roles (suggestion): **A** drives the app, **B** narrates the customer/business s
 - "Our question, from the RegTech lecture: can AI reduce financial crime without blocking legitimate customers?"
 - Point at the three tiers: SEND, CONFIRM, HOLD. Point at the headline tiles: **77% of fraud caught vs 19% for
   the rules-only status quo**, and about **$343k vs $216k net benefit over 30 days** (synthetic bank, assumption-driven).
+- Scroll to **The last 30 days at your cutoffs**: drag the HOLD cutoff in the sidebar down and watch the red bars grow.
+  Then point at **How a payment flows**: "Four detectors, one score, three outcomes, and everything lands in the audit
+  log."
 
 ## 1. Send a payment (2.5 min) - A drives, B narrates
 
@@ -40,12 +43,16 @@ Open the expander **Evidence packet**: "This is the ONLY data the AI assistant i
 ## 2. Analyst queue (1.5 min) - A drives, C narrates
 
 - Pick the **LIVE-...** account-takeover case at the top.
+- Point at the case file: the risk gauge, the three detector scores, and **Why it was flagged** (blue *Rule* badges are
+  today's rules; green *Model +x* badges show how much each fact pushed the score). The **Case timeline** on the right
+  already shows *Scored* and *Held* from the Send a payment page.
 - Click **Draft case summary**. Point at the badge ("AI draft (validated)", or "Template (no API key)" offline) and
   at the field citations next to each claim. "A validator checks every cited field and every number before the
   analyst sees it; failures fall back to a template and are logged."
 - Type a note ("Called the customer at the number on file; they did not send this"), tick *Refer to BSA/AML for SAR
   consideration*, click **Reject: stop payment**. "The model never files a SAR. A person decides, and the reason is
-  recorded."
+  recorded." The timeline gains the decision. Add *Stopped* to the Status filter to see the case's red status
+  chip in the queue.
 
 ## 3. Network explorer (1 min) - C
 

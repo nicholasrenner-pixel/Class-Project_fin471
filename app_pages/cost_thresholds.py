@@ -32,21 +32,24 @@ T = scored[scored.day > config.TRAIN_END_DAY]  # test period only
 def assumption_inputs() -> dict:
     """Sidebar inputs for every dollar assumption, starting from config.py's values."""
     a = costs.default_assumptions()
+    keep = {"persist_state": "session"}  # your assumptions survive a visit to another page
     with st.sidebar.expander("Cost assumptions", expanded=False):
         a["analyst_review_cost"] = st.number_input("Analyst review per HOLD ($)", 0.0, 500.0,
-                                                   a["analyst_review_cost"], 5.0)
+                                                   a["analyst_review_cost"], 5.0, key="a_review", **keep)
         a["confirm_friction_cost"] = st.number_input("Support cost per legit warning ($)", 0.0, 100.0,
-                                                     a["confirm_friction_cost"], 1.0)
+                                                     a["confirm_friction_cost"], 1.0, key="a_friction", **keep)
         a["customer_lifetime_value"] = st.number_input("Customer lifetime value ($)", 0.0, 5000.0,
-                                                       a["customer_lifetime_value"], 25.0)
+                                                       a["customer_lifetime_value"], 25.0, key="a_clv", **keep)
         a["churn_prob_confirm"] = st.slider("Chance a warned legit customer leaves", 0.0, 0.5,
-                                            a["churn_prob_confirm"], 0.01)
-        a["churn_prob_hold"] = st.slider("Chance a held legit customer leaves", 0.0, 0.5, a["churn_prob_hold"], 0.01)
+                                            a["churn_prob_confirm"], 0.01, key="a_churn_confirm", **keep)
+        a["churn_prob_hold"] = st.slider("Chance a held legit customer leaves", 0.0, 0.5, a["churn_prob_hold"], 0.01,
+                                         key="a_churn_hold", **keep)
         a["analyst_catch_rate"] = st.slider("Share of held fraud the analyst stops", 0.0, 1.0,
-                                            a["analyst_catch_rate"], 0.05)
+                                            a["analyst_catch_rate"], 0.05, key="a_catch", **keep)
         st.markdown("**Share of fraud $ a CONFIRM warning stops**")
         for scenario, value in a["warning_effectiveness"].items():
-            a["warning_effectiveness"][scenario] = st.slider(scenario.replace("_", " "), 0.0, 1.0, value, 0.05)
+            a["warning_effectiveness"][scenario] = st.slider(scenario.replace("_", " "), 0.0, 1.0, value, 0.05,
+                                                             key=f"a_warn_{scenario}", **keep)
     return a
 
 

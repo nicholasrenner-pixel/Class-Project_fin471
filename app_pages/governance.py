@@ -42,8 +42,16 @@ t_over, t_fair, t_reg, t_drift, t_lim = st.tabs([
     ":material/gavel: Regulation and vendors", ":material/monitoring: Drift and monitoring",
     ":material/rule: Limitations"])
 
+
+def in_short(text: str) -> None:
+    """One-line takeaway at the top of a tab; the detail below stays for anyone who wants it."""
+    st.markdown(f":material/lightbulb: **In short:** {text}")
+
+
 # ------------------------------------------------------------------ a + b + c. oversight, NIST, model choice
 with t_over:
+    in_short("the model advises and people decide. Every HOLD goes to an analyst, GenAI only drafts, and every "
+             "step is written to the audit log.")
     c1, c2 = st.columns(2)
     with c1, ui.card("oversight", height="stretch"):
         st.subheader("Human oversight: the model advises, people decide", icon=":material/supervisor_account:")
@@ -85,12 +93,12 @@ with t_over:
              "retraining trigger on drift or recall drop; analyst decisions feed future labels."),
         ], columns=["Function", "What it asks", "PausePoint control"]).set_index("Function"))
 
-    with ui.card("model-choice"):
+    with st.container(border=True):  # plain container: ui.kpis below already fades in (no double animation)
         st.subheader("Model choice: performance, explainability, robustness", icon=":material/model_training:")
         ui.kpis("model-kpis", [
-            {"label": "Validation PR-AUC: logistic regression", "value": f"{lr_v:.3f}"},
-            {"label": "Validation PR-AUC: gradient boosting", "value": f"{gb_v:.3f}"},
-            {"label": "Chosen for the blend", "value": sel["chosen"].replace("_", " ")},
+            {"label": "Validation PR-AUC: logistic regression", "value": f"{lr_v:.3f}", "icon": ":material/functions:"},
+            {"label": "Validation PR-AUC: gradient boosting", "value": f"{gb_v:.3f}", "icon": ":material/forest:"},
+            {"label": "Chosen for the blend", "value": sel["chosen"].replace("_", " "), "icon": ":material/check_circle:"},
         ])
         st.markdown(
             f"- **Performance:** we pick the supervised model by validation PR-AUC (days {config.VALID_START_DAY}-"
@@ -110,12 +118,18 @@ with t_over:
 
 # ------------------------------------------------------------------ d. fairness
 with t_fair:
-    st.info("`age_band` is **never** a model input (a unit test enforces this). It is used only here, to measure "
-            "whether some groups get more warnings and holds than others.", title="Fairness is measured, not assumed",
-            icon=":material/balance:")
     ages = R["fairness"]["age_band"]
     most = max(ages, key=lambda r: r["ratio_to_overall"])
     least_protected = min(ages, key=lambda r: r["fraud_recall"])
+    lowest_recall = (f"also the lowest fraud recall ({least_protected['fraud_recall']:.0%})"
+                     if least_protected["age_band"] == most["age_band"] else
+                     f"age {least_protected['age_band']} the lowest fraud recall "
+                     f"({least_protected['fraud_recall']:.0%})")
+    in_short(f"age is never a model input, yet age {most['age_band']} gets the most friction "
+             f"({most['ratio_to_overall']:.2f}x the average) and {lowest_recall}. Both are monitored.")
+    st.info("`age_band` is **never** a model input (a unit test enforces this). It is used only here, to measure "
+            "whether some groups get more warnings and holds than others.", title="Fairness is measured, not assumed",
+            icon=":material/balance:")
     f1, f2 = st.columns(2)
     with f1, ui.card("fair-age", height="stretch"):
         st.plotly_chart(viz.fairness_bars(R, "age_band"), width="stretch",
@@ -146,6 +160,8 @@ with t_fair:
 
 # ------------------------------------------------------------------ f + g + h + i. data, vendors, sanctions, regulation
 with t_reg:
+    in_short("instant payments are final, so the only control point is before sending. SAR filing and sanctions "
+             "screening stay separate, human-owned processes.")
     with ui.card("reg-table"):
         st.subheader("Regulatory and financial feasibility", icon=":material/gavel:")
         st.caption("General educational summary, not legal advice; production use would require legal review.")
@@ -200,6 +216,10 @@ with t_reg:
 # ------------------------------------------------------------------ e. monitoring & drift
 with t_drift:
     psi = pd.DataFrame(R["drift"]["feature_psi"]).head(5)
+    in_short(f"the inputs {'barely moved' if psi.psi.max() < 0.1 else 'shifted'} (largest PSI "
+             f"{psi.psi.max():.3f}), and the blend caught only "
+             f"{blend_d['unseen_scam_recall']:.0%} of a scam it never saw, so retraining triggers and analyst "
+             "feedback are required.")
     d1, d2 = st.columns([2, 3])
     with d1, ui.card("psi", height="stretch"):
         st.subheader("Feature drift (PSI)", icon=":material/monitoring:")
@@ -233,6 +253,8 @@ with t_lim:
                    f"The blend's test PR-AUC ({blend['pr_auc']:.3f}) is at least as good as gradient boosting alone "
                    f"({gb['pr_auc']:.3f}).")
     test_days = config.N_DAYS - config.TRAIN_END_DAY
+    in_short(f"synthetic data, one {test_days}-day test window and assumption-driven dollar figures. Treat the "
+             "results as a proof of concept to re-validate on real data.")
     with ui.card("limits"):
         st.subheader("Limitations (honest list)", icon=":material/rule:")
         st.markdown(

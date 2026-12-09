@@ -167,9 +167,9 @@ ui.kpis("signals", [{"label": labels[name],
                      "value": f"{stats[name]:.0%}" if name in percent_features else f"{stats[name]:g}",
                      "help": FEATURE_DESCRIPTIONS[name], "icon": icons[name]} for name in GRAPH_FEATURES])
 st.caption(f"{stats['payee_in_degree_7d']:g} senders in a week, {stats['payee_fan_in_new_senders']:.0%} of them "
-           f"new, and {stats['payee_pass_through_ratio']:.0%} of the money forwarded within 24 hours. A normal "
-           "account receives from a few long-standing payers and keeps its money. (Shared device describes the "
-           "*sender's* device, so it says little about the recipient.)")
+           f"new, and {stats['payee_pass_through_ratio']:.0%} of the money forwarded within 24 hours.",
+           help="A normal account receives from a few long-standing payers and keeps its money. (Shared device "
+                "describes the *sender's* device, so it says little about the recipient.)")
 
 payee = eng.payees.set_index("payee_id")
 if focus in payee.index:
@@ -198,7 +198,7 @@ with ui.card("graph"):
                                  "money goes next, and whether each payment was sent, warned or held")
     st.caption(":material/touch_app: **Click** an account or a line to list its transactions below (click it "
                "again to clear). **Drag** an account to pull it apart (it eases back when you let go), **scroll** "
-               "to zoom. A line that carries several payments shows the most severe outcome among them.")
+               "to zoom.")
 
     # the click comes back as an index into the chart's nodes (list(sub)) or lines (list(sub.edges()))
     clicked = next(((g["data_type"], list(sub)[g["data_indices"][0]] if g["data_type"] == "node"
@@ -228,10 +228,13 @@ with ui.card("graph"):
     st.caption(f"Showing {len(sub)} accounts within 2 hops ({n_customers} customers, {len(sub) - n_customers} "
                f"recipient accounts) and {len(edges)} lines: "
                + ", ".join(f"{line_counts.get(t, 0)} {t.lower()}" for t in [*TIER_ORDER, "TRANSFER"]) + ". "
-               f"{len(flagged)} accounts (red outline) appeared in an earlier reported fraud case. Node colors show "
-               f"only customer vs recipient, never the hidden truth. Outcomes use the sidebar cutoffs "
-               f"({confirm_cut} / {hold_cut}); payments from days 1-{config.TRAIN_END_DAY} were in the training "
-               "data, so their outcomes look better than a live model would do.")
+               f"{len(flagged)} accounts (red outline) appeared in an earlier reported fraud case.")
+    with st.expander("How to read this graph", icon=":material/menu_book:"):
+        st.markdown("- A line that carries several payments shows the most severe outcome among them.\n"
+                    "- Node colors show only customer vs recipient, never the hidden truth.\n"
+                    f"- Outcomes use the sidebar cutoffs ({confirm_cut} / {hold_cut}).\n"
+                    f"- Payments from days 1-{config.TRAIN_END_DAY} were in the training data, so their outcomes "
+                    "look better than a live model would do.")
 
 # ---------------------------------------------------------------- follow the money
 money = money_table(focus, eng.payments, moves, tiers)
@@ -239,7 +242,8 @@ money_in = money[money.direction.str.startswith("In")]
 money_out = money[money.direction == "Out (forwarded)"]  # "sent onward" = forwarded, not the account's own payments
 in_total, out_total = money_in.amount.sum(), money_out.amount.sum()
 summary = (f"{focus} received **${in_total:,.0f}** from **{money_in.counterparty.nunique()}** different "
-           f"senders and sent **${out_total:,.0f}** onward ({out_total / in_total:.0%} of what came in).")
+           f"senders and sent **${out_total:,.0f}** onward"
+           + (f" ({out_total / in_total:.0%} of what came in)." if in_total else "."))
 if len(money_in) and len(money_out):
     # for each outflow, find the most recent inflow before it: how long did the money sit?
     gaps = pd.merge_asof(money_out[["timestamp"]], money_in[["timestamp"]].rename(columns={"timestamp": "t_in"}),

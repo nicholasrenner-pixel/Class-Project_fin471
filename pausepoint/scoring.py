@@ -85,9 +85,12 @@ def _validate(p: dict, eng: Engine, history: pd.DataFrame) -> tuple[dict | None,
         return None, "Hour, login seconds and payee account age must be numbers."
     last = history.iloc[-1] if len(history) else None
     default_bal = float(last.balance_before - last.amount) if last is not None else 1000.0
-    try:
-        balance = float(p.get("balance_before") or max(default_bal, 0.0))
+    raw_bal = p.get("balance_before")
+    try:  # only a missing balance falls back to history; an entered $0 is a real $0
+        balance = max(default_bal, 0.0) if raw_bal is None or str(raw_bal).strip() == "" else float(raw_bal)
     except (TypeError, ValueError):
+        return None, "Balance must be a number."
+    if not np.isfinite(balance):
         return None, "Balance must be a number."
     if amount > balance:
         return None, f"Insufficient funds: balance is ${balance:,.2f} (instant payments cannot overdraw)."
@@ -180,12 +183,16 @@ def score_payment(payment: dict, customer_history: pd.DataFrame | None = None, e
                                  "source": "system"}], "features": {}, "payment": clean, "evidence_packet": {}}
 
 
-def case_for_existing(payment_id: str, features: pd.DataFrame, engine: Engine | None = None) -> dict:
-    """Rebuild the scoring result for a historical payment (analyst queue), from the saved features."""
+def case_for_existing(payment_id: str, features: pd.DataFrame, engine: Engine | None = None,
+                      confirm_cutoff: float = config.CONFIRM_CUTOFF, hold_cutoff: float = config.HOLD_CUTOFF) -> dict:
+    """Rebuild the scoring result for a historical payment (analyst queue), from the saved features.
+
+    Takes the same cutoffs as the queue, so a case opened from the queue shows the tier it was queued under.
+    """
     eng = engine or load_engine()
     X = features[features.payment_id == payment_id].reset_index(drop=True)
     p = eng.payments[eng.payments.payment_id == payment_id].iloc[0]
-    result = score_features(X, eng)
+    result = score_features(X, eng, confirm_cutoff, hold_cutoff)
     history = eng.payments[(eng.payments.customer_id == p.customer_id) & (eng.payments.timestamp < p.timestamp)]
     cust = eng.customers.set_index("customer_id").loc[p.customer_id]
     payment = p.to_dict()

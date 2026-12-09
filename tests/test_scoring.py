@@ -6,7 +6,6 @@
 # on bad input.
 # ============================================================================
 """score_payment must be fast, sensible, and never crash. Needs `python -m scripts.build_all` run first."""
-import pandas as pd
 import pytest
 
 from pausepoint import config, scoring
@@ -78,6 +77,23 @@ def test_insufficient_funds_rejected(eng, customer):
     r = scoring.score_payment({"customer_id": customer.customer_id, "payee_registered_name": "X Y",
                                "amount": 5000, "balance_before": 100}, engine=eng)
     assert r["ok"] is False and "Insufficient" in r["error"]
+
+
+def test_entered_zero_balance_is_a_real_zero(eng, customer):
+    """$0 typed in the form means $0, not 'missing, use the customer's history'."""
+    r = scoring.score_payment({"customer_id": customer.customer_id, "payee_registered_name": "X Y",
+                               "amount": 10, "balance_before": 0}, engine=eng)
+    assert r["ok"] is False and "Insufficient" in r["error"]
+
+
+def test_historical_case_uses_the_queue_cutoffs(eng):
+    """A case opened from the analyst queue must show the tier it was queued under, not the default one."""
+    import pandas as pd
+    S = pd.read_parquet(config.DATA_DIR / "scored.parquet")
+    mid = S[(S.final_score >= 50) & (S.final_score < config.HOLD_CUTOFF) & ~S.hard_override].iloc[0]
+    F = pd.read_parquet(config.DATA_DIR / "features.parquet")
+    assert scoring.case_for_existing(mid.payment_id, F, eng)["tier"] == "CONFIRM"  # defaults 40 / 75
+    assert scoring.case_for_existing(mid.payment_id, F, eng, 40, 50)["tier"] == "HOLD"
 
 
 def test_evidence_packet_has_no_age_band(eng, customer):

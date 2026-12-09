@@ -197,10 +197,10 @@ with t_drift:
                     f"{d.loc['PausePoint blend', 'unseen_scam_recall']:.0%} of it versus "
                     f"{d.loc['PausePoint blend', 'known_scams_recall']:.0%} of known scams. **{better} generalises "
                     f"better** to the new scam ({lr.unseen_scam_recall:.0%} for logistic regression vs "
-                    f"{gb.unseen_scam_recall:.0%} for gradient boosting)"
-                    + (": the simpler model learned broad signals, while the tree model fit the known patterns very "
-                       "precisely" if better == "Logistic regression" else "")
-                    + ". Supervised models only know what they were shown, so monitoring, analyst feedback and "
+                    f"{gb.unseen_scam_recall:.0%} for gradient boosting).",
+                    help=("The simpler model learned broad signals, while the tree model fit the known patterns very "
+                          "precisely. " if better == "Logistic regression" else "")
+                    + "Supervised models only know what they were shown, so monitoring, analyst feedback and "
                     "retraining are required.")
         st.dataframe(dr, hide_index=True, width="content", alt="Recall on known scams versus the unseen scam",
                      column_config={"detector": "Detector", "known_scams_recall": pct("Known scams recall"),

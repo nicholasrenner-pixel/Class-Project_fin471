@@ -104,6 +104,21 @@ def tier_outcomes(T: pd.DataFrame) -> list[dict]:
     return rows
 
 
+def daily_outcomes(S: pd.DataFrame, confirm_cutoff: float, hold_cutoff: float) -> pd.DataFrame:
+    """Per test day at the given cutoffs: alerts by tier, and which tier each fraud dollar landed in.
+
+    Used live by the Overview charts (not part of results.json), so the bars move with the sidebar cutoffs.
+    """
+    T = S[S.day > config.TRAIN_END_DAY]
+    tier = models.tier_for(T.final_score, T.hard_override, confirm_cutoff, hold_cutoff)
+    fraud = T.amount.where(T.label == 1, 0.0)
+    return pd.DataFrame({
+        "day": T.day, "CONFIRM": tier == "CONFIRM", "HOLD": tier == "HOLD",
+        "Held": fraud.where(tier == "HOLD", 0.0), "Warned": fraud.where(tier == "CONFIRM", 0.0),
+        "Slipped through": fraud.where(tier == "SEND", 0.0),
+    }).groupby("day", as_index=False).sum()
+
+
 def recall_by_scenario(T: pd.DataFrame) -> list[dict]:
     """Section 3: which scams each detector catches."""
     a = alerts(T)

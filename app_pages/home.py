@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import streamlit as st
 
-from pausepoint import config, ui
+from pausepoint import config, evaluate, ui, viz
 
-ui.cutoffs()
+confirm_cut, hold_cut = ui.cutoffs()
 res = ui.results()
 dc = {r["detector"]: r for r in res["detector_comparison"]}
 sq = {r["system"]: r for r in res["status_quo"]}
@@ -45,6 +45,28 @@ st.caption(f"Test period: days {config.TRAIN_END_DAY + 1}-{config.N_DAYS}, synth
            f"friction: {new['legit_payments_with_friction_per_day']}/day (rules: "
            f"{old['legit_payments_with_friction_per_day']}/day).")
 
+# ------------------------------------------------------------------ live monitoring at the sidebar cutoffs
+daily = evaluate.daily_outcomes(ui.scored(), confirm_cut, hold_cut)
+fraud_total = daily[["Held", "Warned", "Slipped through"]].to_numpy().sum()
+held, warned, slipped = (daily[c].sum() / fraud_total for c in ("Held", "Warned", "Slipped through"))
+with ui.card("monitor"):
+    st.subheader(f"The last {len(daily)} days at your cutoffs", icon=":material/monitoring:")
+    st.markdown(f"About **{daily.CONFIRM.mean():.0f} warnings** and **{daily.HOLD.mean():.0f} holds** a day. Of the "
+                f"fraud dollars, **{held:.0%}** were held, **{warned:.0%}** got a warning and **{slipped:.0%}** "
+                "slipped through.")
+    st.caption("Test period, synthetic data. Move the cutoffs in the sidebar and the bars follow.")
+    alerts_col, dollars_col = st.columns(2)
+    with alerts_col:
+        st.markdown("**Payments flagged per day**")
+        st.bar_chart(daily, x="day", y=["CONFIRM", "HOLD"], x_label="Day", y_label="Payments",
+                     color=[viz.TIER_COLORS["CONFIRM"], viz.TIER_COLORS["HOLD"]],
+                     alt=f"About {daily.CONFIRM.mean():.0f} warnings and {daily.HOLD.mean():.0f} holds a day")
+    with dollars_col:
+        st.markdown("**Fraud dollars per day, by what happened to them**")
+        st.bar_chart(daily, x="day", y=["Held", "Warned", "Slipped through"], x_label="Day", y_label="Fraud $",
+                     color=[viz.TIER_COLORS["HOLD"], viz.TIER_COLORS["CONFIRM"], "#9ca3af"],  # missed = gray, not green
+                     alt=f"{held:.0%} of fraud dollars held, {warned:.0%} warned, {slipped:.0%} slipped through")
+
 # ------------------------------------------------------------------ tiers
 st.subheader("Three tiers, one decision per payment", icon=":material/route:")
 tiers = [
@@ -57,6 +79,32 @@ for col, (tier, risk, text) in zip(st.columns(3), tiers):
         ui.tier_badge(tier)
         st.markdown(f"**{risk}**")
         st.caption(text)
+
+# ------------------------------------------------------------------ decision flow
+# Translucent fills + colored borders: Streamlit themes the text, so the diagram reads in light and dark mode.
+confirm_band = f"{confirm_cut} to {hold_cut - 1}" if hold_cut > confirm_cut else "never (cutoffs equal)"
+FLOW = f"""
+flowchart LR
+    pay([Customer presses Send]) --> rules[Rules<br/>red flags] & anom[Anomaly<br/>unusual behavior] & sup[Supervised<br/>learned from fraud] & net[Network<br/>mule-ring signals]
+    rules & anom & sup & net --> score{{{{Blend score<br/>0-100}}}}
+    score -->|"below {confirm_cut}"| send[SEND<br/>goes straight through]
+    score -->|"{confirm_band}"| confirm[CONFIRM<br/>scam warning]
+    score -->|"{hold_cut}+ or hard override"| hold[HOLD<br/>paused]
+    confirm --> cust[Customer confirms<br/>or cancels]
+    hold --> analyst[Analyst + AI draft<br/>release or stop]
+    send & cust & analyst --> audit[(Hash-chained<br/>audit log)]
+    classDef sendTier fill:{viz.TIER_COLORS["SEND"]}33,stroke:{viz.TIER_COLORS["SEND"]},stroke-width:2px
+    classDef confirmTier fill:{viz.TIER_COLORS["CONFIRM"]}33,stroke:{viz.TIER_COLORS["CONFIRM"]},stroke-width:2px
+    classDef holdTier fill:{viz.TIER_COLORS["HOLD"]}33,stroke:{viz.TIER_COLORS["HOLD"]},stroke-width:2px
+    class send sendTier
+    class confirm,cust confirmTier
+    class hold,analyst holdTier
+"""
+with ui.card("flow"):
+    st.subheader("How a payment flows", icon=":material/account_tree:")
+    st.caption("The cutoffs on the arrows are the ones set in the sidebar.")
+    st.mermaid_chart(FLOW, alt="Four detectors feed one score, which routes each payment to SEND, CONFIRM or HOLD; "
+                               "every outcome ends in the audit log")
 
 # ------------------------------------------------------------------ problem + engine
 left, right = st.columns(2)

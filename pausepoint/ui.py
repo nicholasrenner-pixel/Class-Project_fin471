@@ -3,7 +3,8 @@
 #
 # WHAT IT IS: Shared helpers for the app pages (not a page itself).
 # Loads and caches the data and models, draws the sidebar cutoff sliders, page headers,
-# cards and SEND / CONFIRM / HOLD badges, so every page looks the same.
+# cards, SEND / CONFIRM / HOLD badges, detector score tiles and reason codes, so every
+# page looks the same.
 # ============================================================================
 """Small shared Streamlit helpers: cached loading, sidebar cutoffs, page header, cards, tier badges, motion.
 
@@ -109,25 +110,25 @@ def motion() -> None:
 
 def cutoffs() -> tuple[int, int]:
     """Tier cutoffs from the sidebar, shared by every page via session_state."""
-    # plain keys (not widget keys): Streamlit drops widget state when you switch pages
-    st.session_state.setdefault("confirm_cutoff", config.CONFIRM_CUTOFF)
-    st.session_state.setdefault("hold_cutoff", config.HOLD_CUTOFF)
+    # fixed keys + persist_state: the sliders keep their value across pages without being re-created.
+    # (Passing a changing value= instead gives the slider a new identity each rerun, so it jumps while dragged.)
     with st.sidebar:
         st.subheader("Tier cutoffs", icon=":material/tune:")
         st.caption("Each payment gets a risk score from 0 to 100. These two cutoffs decide which scores get a "
                    "warning (CONFIRM) and which get paused for an analyst (HOLD).")
-        c = st.slider("CONFIRM at score ≥", 0, 100, value=st.session_state.confirm_cutoff,
+        c = st.slider("CONFIRM at score ≥", 0, 100, value=config.CONFIRM_CUTOFF,
+                      key="confirm_cutoff", persist_state="session",
                       help="Scores from here up to the HOLD cutoff show the customer a scam warning they must "
                            "confirm. Lower it: more payments get a warning, so more scams are interrupted but more "
                            "honest customers are bothered. Raise it: fewer warnings, more payments go straight "
                            "through.")
-        h = st.slider("HOLD at score ≥", 0, 100, value=st.session_state.hold_cutoff,
+        h = st.slider("HOLD at score ≥", 0, 100, value=config.HOLD_CUTOFF,
+                      key="hold_cutoff", persist_state="session",
                       help="Scores at or above this are paused until an analyst decides. Lower it: more payments "
                            f"are held, which stops more fraud but costs more analyst reviews "
                            f"(${config.ANALYST_REVIEW_COST:,.0f} each) and delays "
                            "more honest payments. Raise it: fewer holds, cheaper, but more fraud only gets a "
                            "warning or goes straight through.")
-        st.session_state.confirm_cutoff, st.session_state.hold_cutoff = c, h
         if h < c:
             st.warning("HOLD cutoff is below CONFIRM; using CONFIRM for both.", icon=":material/warning:")
             h = c
@@ -167,6 +168,31 @@ def tier_md(tier: str) -> str:
     """Inline markdown badge for a tier, for use inside text and tables."""
     color, _ = TIER_STYLE.get(tier, ("gray", None))
     return f":{color}-badge[{tier}]"
+
+
+def detector_scores(ds: dict) -> None:
+    """The three detector scores (0-100) behind the blend, as a row of metric tiles."""
+    grid = st.grid(3, gap="small")
+    grid.metric("Rules", f"{ds.get('rules', 0):.0f}", border=True, icon=":material/rule:",
+                help="Today's red-flag rules (the status quo)")
+    grid.metric("Anomaly", f"{ds.get('anomaly', 0):.0f}", border=True, icon=":material/scatter_plot:",
+                help="Isolation Forest percentile: how unusual this payment is")
+    grid.metric("Supervised", f"{ds.get('supervised', 0):.0f}", border=True, icon=":material/model_training:",
+                help="Model trained on past fraud")
+
+
+# where a reason came from; model reasons are labeled with their weight instead (see reasons())
+REASON_SOURCE = {"rule": ":blue-badge[Rule]", "system": ":violet-badge[Fail-safe]"}
+
+
+def reasons(top_reasons: list[dict]) -> None:
+    """Reason codes, each tagged with its source: a fired rule, or the model with how much it pushed the score."""
+    for r in top_reasons:
+        tag = REASON_SOURCE.get(r["source"]) or f":green-badge[Model +{r['contribution']:.1f}]"
+        st.markdown(f"- {r['text']} {tag} :gray-badge[{r['code']}]")
+    if any(r["source"] == "model" for r in top_reasons):
+        st.caption("Rules are listed first. A model number is how much that fact raised the logistic-regression "
+                   "log-odds of fraud: the bigger the number, the stronger the reason.")
 
 
 def footer() -> None:
